@@ -301,6 +301,13 @@
                         android:scrollbars="vertical" />
                 </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
+                <!-- Skeleton grid shown while media manifest loads -->
+                <dev.konraditurbe.osmosis.ui.GallerySkeletonView
+                    android:id="@+id/galSkeleton"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+
                 <!-- Empty / no-match state -->
                 <LinearLayout
                     android:id="@+id/galEmptyWrap"

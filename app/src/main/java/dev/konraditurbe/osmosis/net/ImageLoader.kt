@@ -41,6 +41,7 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
             .data(CameraThumbRequest(http, thumbUrlPath, ::logDecodeFailure))
             .memoryCacheKey(thumbUrlPath)
             .diskCacheKey(thumbUrlPath)
+            .bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
             .crossfade(160)
             .target(view)
             .build()
@@ -87,7 +88,10 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
                 }
             }
 
-            // 2. Fetch over our process-bound HttpClient.
+            // 2. Skip network thumbnail fetches while a foreground download batch owns the AP.
+            if (DownloadBridge.running) return null
+
+            // 3. Fetch over our process-bound HttpClient.
             val exif = CameraFile.EXIF_THUMB
             var bytes = if (path.startsWith(exif)) {
                 data.http.getRange(
@@ -144,6 +148,17 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
     companion object {
         @Volatile private var coilInstance: CoilImageLoader? = null
 
+        /** Release in-memory thumbnails under OS memory pressure without touching disk cache. */
+        fun trimMemory(level: Int) {
+            val coil = coilInstance ?: return
+            when {
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
+                    coil.memoryCache?.clear()
+                }
+            }
+        }
+
         /** App-wide Coil singleton so memory and disk caches are shared across gallery & preview. */
         fun ensureCoil(context: Context): CoilImageLoader {
             coilInstance?.let { return it }
@@ -155,9 +170,10 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
                     }
                     .memoryCache {
                         MemoryCache.Builder(context.applicationContext)
-                            .maxSizePercent(0.25)
+                            .maxSizePercent(0.15)
                             .build()
                     }
+                    .bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
                     .diskCache {
                         DiskCache.Builder()
                             .directory(context.applicationContext.cacheDir.resolve("thumb_cache"))

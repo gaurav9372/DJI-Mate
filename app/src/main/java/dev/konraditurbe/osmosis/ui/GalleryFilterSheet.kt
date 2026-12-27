@@ -10,6 +10,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.widget.NestedScrollView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.slider.RangeSlider
@@ -48,7 +50,8 @@ object GalleryFilterSheet {
             setBackgroundColor(surface)
         }
 
-        val scroll = ScrollView(ctx).apply {
+        val scroll = NestedScrollView(ctx).apply {
+            isNestedScrollingEnabled = true
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(440))
         }
         val body = LinearLayout(ctx).apply {
@@ -344,6 +347,8 @@ object GalleryFilterSheet {
 
         draw()
         dlg.setContentView(root)
+        dlg.behavior.skipCollapsed = true
+        dlg.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         dlg.show()
     }
 }

@@ -131,7 +131,7 @@
         android:id="@+id/connStep3"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="14dp"
         android:background="@drawable/bg_card_neutral"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -167,52 +167,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Binding local network 192.168.2.1"
-                android:textColor="@color/osmo_muted"
-                android:textSize="11.5sp" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- Step 4: Loading media library -->
-    <LinearLayout
-        android:id="@+id/connStep4"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="14dp"
-        android:background="@drawable/bg_card_neutral"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="11dp">
-
-        <TextView
-            android:id="@+id/connCircle4"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:background="@drawable/bg_step_pending"
-            android:gravity="center"
-            android:text="4"
-            android:textColor="@color/osmo_ink"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Loading media library"
-                android:textColor="@color/osmo_ink"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Reading clips &amp; thumbnails…"
                 android:textColor="@color/osmo_muted"
                 android:textSize="11.5sp" />
         </LinearLayout>

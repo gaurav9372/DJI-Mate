@@ -92,6 +92,7 @@ class ApJoiner(context: Context, private val listener: Listener) {
                 listener.onLost()
             }
         }
+        cb?.let { runCatching { cm.unregisterNetworkCallback(it) } }
         cb = callback
         listener.onLog("WiFi: requesting \"$ssid\" (${if (wpa3) "WPA3" else "WPA2"}, no-internet)...")
         cm.requestNetwork(request, callback)

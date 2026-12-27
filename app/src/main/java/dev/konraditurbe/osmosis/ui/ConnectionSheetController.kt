@@ -8,8 +8,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import dev.konraditurbe.osmosis.R
 
 /**
- * Owns the 4-step Connection Bottom Sheet shown over Choose Device while connecting to a camera:
- * pairing -> waking AP -> joining Wi-Fi -> loading media.
+ * Owns the 3-step Connection Bottom Sheet shown over Choose Device while establishing the link:
+ * pairing -> waking AP -> joining Wi-Fi. Media loading happens directly inside Gallery.
  */
 class ConnectionSheetController(
     private val activity: Activity,
@@ -54,14 +54,13 @@ class ConnectionSheetController(
         val activeIdx = when {
             pct < 28 -> 0
             pct < 35 -> 1
-            pct < 60 -> 2
-            else -> 3
+            else -> 2
         }
-        val stepIds = intArrayOf(R.id.connStep1, R.id.connStep2, R.id.connStep3, R.id.connStep4)
-        val circleIds = intArrayOf(R.id.connCircle1, R.id.connCircle2, R.id.connCircle3, R.id.connCircle4)
+        val stepIds = intArrayOf(R.id.connStep1, R.id.connStep2, R.id.connStep3)
+        val circleIds = intArrayOf(R.id.connCircle1, R.id.connCircle2, R.id.connCircle3)
         val onAccent = ContextCompat.getColor(activity, R.color.osmo_on_accent)
         val ink = ContextCompat.getColor(activity, R.color.osmo_ink)
-        for (i in 0..3) {
+        for (i in 0..2) {
             val row = v.findViewById<View>(stepIds[i])
             val circle = v.findViewById<TextView>(circleIds[i])
             when {

@@ -90,6 +90,10 @@ class MediaGridAdapter(
     var typeFilter: TypeFilter = TypeFilter.ALL; private set
     var favedOnly: Boolean = false; private set
     var viewMode: ViewMode = ViewMode.GRID; private set
+
+    fun setSpanCount(cols: Int) {
+        spanCount = cols
+    }
     var sortBy: SortBy = SortBy.DATE; private set
     var sortAsc: Boolean = false; private set
     var filterOptions: FilterOptions = FilterOptions(); private set
@@ -154,8 +158,14 @@ class MediaGridAdapter(
     fun markDownloaded(path: String) {
         if (downloadedPaths.add(path)) {
             dlProgress.remove(path)
-            if (filterOptions.status != StatusFilter.ALL) setRows(buildRows())
-            else rowIndexOfPath(path).takeIf { it >= 0 }?.let {
+            if (filterOptions.status == StatusFilter.PENDING) {
+                multiSelected.remove(path)
+                if (multiSelected.isEmpty()) selectMode = false
+            }
+            if (filterOptions.status != StatusFilter.ALL) {
+                setRows(buildRows())
+                onSelectionChanged?.invoke()
+            } else rowIndexOfPath(path).takeIf { it >= 0 }?.let {
                 notifyItemChanged(it, PAYLOAD_BADGE)
                 notifyItemChanged(it, PAYLOAD_DL)
             }
@@ -170,6 +180,7 @@ class MediaGridAdapter(
         if (!changed) return
         if (filterOptions.status != StatusFilter.ALL) {
             setRows(buildRows())
+            onSelectionChanged?.invoke()
         } else {
             for (p in paths) {
                 rowIndexOfPath(p).takeIf { it >= 0 }?.let {

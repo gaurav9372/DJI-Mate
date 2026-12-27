@@ -101,6 +101,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
     private lateinit var galFilterDot: View
     private lateinit var galLockBanner: TextView
     private lateinit var galEmptyWrap: View
+    private lateinit var galSkeleton: GallerySkeletonView
     private lateinit var galDlRibbon: View
     private lateinit var galDlRibbonFill: View
     private lateinit var galDlRibbonFiles: TextView
@@ -350,17 +351,33 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
 
     // BLE keepalive: the Nano drops an idle paired link after ~5-6s, so we ping it ~1 Hz.
     private var keepaliveOn = false
+    private var keepaliveFailures = 0
+    private var disconnectHandled = false
     private var lastPairStatus = -99
+    private val wifiLostCheck = Runnable {
+        if (!wifiUp && offloadMode && gridGroup.visibility == View.VISIBLE && !disconnectHandled) {
+            handleCameraDisconnected("Wi-Fi link lost")
+        }
+    }
     private val keepalive = object : Runnable {
         override fun run() {
             // Mimo keeps the paired link alive with 0x00/0x2b `01 01` roughly every 0.5-1 s (HCI
             // snoop), not by re-sending SetPairingPIN as we used to — re-pairing every tick is both
             // noisier and, on a sleeping camera, part of what got us dropped.
-            gattClient?.writeCommand(
+            val ok = gattClient?.writeCommand(
                 dev.konraditurbe.osmosis.duml.OsmoCommands.sessionPing(
                     dev.konraditurbe.osmosis.duml.OsmoCommands.SESSION_KEEPALIVE
                 )
-            )
+            ) ?: false
+            if (ok) {
+                keepaliveFailures = 0
+            } else {
+                keepaliveFailures++
+                if (keepaliveFailures >= 2 && gridGroup.visibility == View.VISIBLE && !disconnectHandled) {
+                    handleCameraDisconnected("BLE keepalive failed (${keepaliveFailures}x)")
+                    return
+                }
+            }
             main.postDelayed(this, 1000)
         }
     }
@@ -368,6 +385,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
     private fun startKeepalive() {
         if (keepaliveOn) return
         keepaliveOn = true
+        keepaliveFailures = 0
         logLine("keepalive: started (0x00/0x2b every 1s, Mimo-style)")
         main.postDelayed(keepalive, 1000)
     }
@@ -375,7 +393,31 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
     private fun stopKeepalive() {
         if (!keepaliveOn) return
         keepaliveOn = false
+        keepaliveFailures = 0
         main.removeCallbacks(keepalive)
+    }
+
+    private fun handleCameraDisconnected(reason: String) {
+        if (disconnectHandled || isFinishing || isDestroyed) return
+        disconnectHandled = true
+        main.removeCallbacks(wifiLostCheck)
+        stopKeepalive()
+        val hadDl = downloadRunning || dev.konraditurbe.osmosis.net.DownloadBridge.running
+        val modelName = currentModel.name
+        logLine("Camera disconnected ($reason) — returning to Choose Device.")
+        dev.konraditurbe.osmosis.net.PreviewNav.onDisconnected?.invoke()
+        if (hadDl) {
+            cancelDownloadRequested = true
+            dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
+        }
+        loadingManifest = false
+        galSkeleton.hide()
+        datalink?.close()
+        apJoiner?.release()
+        grid.adapter = null
+        adapter = null
+        switchToSelector(force = true)
+        DisconnectedSheet.show(this, modelName, hadDl)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -534,6 +576,43 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         }
     }
 
+    private val tabSwipeDetector by lazy {
+        val minDist = 72f * resources.displayMetrics.density
+        android.view.GestureDetector(
+            this,
+            object : android.view.GestureDetector.SimpleOnGestureListener() {
+                override fun onFling(
+                    e1: android.view.MotionEvent?,
+                    e2: android.view.MotionEvent,
+                    vx: Float,
+                    vy: Float,
+                ): Boolean {
+                    val start = e1 ?: return false
+                    if (gridGroup.visibility != View.VISIBLE) return false
+                    if (activeTab == HomeTab.GALLERY && adapter?.selectMode == true) return false
+                    val dx = e2.x - start.x
+                    val dy = e2.y - start.y
+                    if (kotlin.math.abs(dx) < minDist || kotlin.math.abs(dx) < kotlin.math.abs(dy) * 1.6f) return false
+                    if (kotlin.math.abs(vx) < 500f) return false
+                    val tabs = HomeTab.values()
+                    val nextIdx = activeTab.ordinal + if (dx < 0) 1 else -1
+                    if (nextIdx in tabs.indices) {
+                        showTab(tabs[nextIdx])
+                        return true
+                    }
+                    return false
+                }
+            },
+        )
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.pointerCount == 1 && gridGroup.visibility == View.VISIBLE && !loadingManifest) {
+            tabSwipeDetector.onTouchEvent(ev)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onResume() {
         super.onResume()
         if (setupGroup.visibility == View.VISIBLE) renderSetup()
@@ -634,6 +713,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         super.onConfigurationChanged(newConfig)
         applyOrientationChrome()
         val cols = gridColumns()
+        if (galSkeleton.visibility == View.VISIBLE) galSkeleton.show(cols)
         if (cols == gridCols) return
         gridCols = cols
         (grid.layoutManager as? GridLayoutManager)?.let { lm ->
@@ -1093,7 +1173,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         datalink?.close(); datalink = null
         apJoiner?.release(); apJoiner = null
         gattClient?.disconnect(); gattClient?.close(); gattClient = null
-        offloadMode = false; offloadTriggered = false; connecting = false
+        offloadMode = false; offloadTriggered = false; connecting = false; loadingManifest = false
+        if (::galSkeleton.isInitialized) galSkeleton.hide()
         // A stale datalinkStarted would make the next session's first join look like a rejoin and skip
         // startDatalink entirely, leaving the camera connected with no grid.
         wifiUp = false; datalinkStarted = false; wifiRejoins = 0; resumeDownloadOnRejoin = false
@@ -1462,6 +1543,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         offloadPass = savedPassFor(device.address)
         offloadMode = true
         offloadTriggered = false
+        disconnectHandled = false
         credsRequested = false
         activateState = -1
         wpa3FallbackDone = false
@@ -1708,9 +1790,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             main.postDelayed({ startDatalink() }, 1500)
             return
         }
-        // AP needs a few seconds to come up; the WifiNetworkSpecifier dialog keeps searching
-        // until it appears, so a modest delay before requesting the network is fine.
-        main.postDelayed({ promptWifiConsent(offloadSsid, offloadPass) }, 3000)
+        // Request the camera AP immediately after a short 400ms settle (WifiNetworkSpecifier
+        // scans continuously until the AP appears, avoiding the old 3s dead sleep).
+        main.postDelayed({ promptWifiConsent(offloadSsid, offloadPass) }, 400)
     }
 
     /** Kick off the camera Wi-Fi join. Android's own WifiNetworkSpecifier consent popup is explanatory
@@ -1764,6 +1846,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                     ?.gateway?.hostAddress
                 main.post {
                     wifiUp = true
+                    main.removeCallbacks(wifiLostCheck)
                     cameraBindFailure = bindFailure
                     // A second onAvailable is a rejoin. Do NOT re-run startDatalink: it would re-fetch
                     // the whole manifest and rebuild the grid, throwing away the user's queue and
@@ -1777,7 +1860,16 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                     }
                     datalinkStarted = true
                     setConnectProgress(58) // WiFi joined + bound
+                    gattClient?.setConnectionPriority(android.bluetooth.BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
                     logLine("WiFi link: ip=${ip4?.hostAddress} gateway=$gateway")
+                    // Dismiss the 3-step connection sheet now and show pulsing skeleton grid inside Gallery.
+                    loadingManifest = true
+                    dismissConnectionSheet()
+                    switchToGrid()
+                    galSwipeRefresh.isRefreshing = false
+                    galSwipeRefresh.isEnabled = false
+                    galEmptyWrap.visibility = View.GONE
+                    galSkeleton.show(gridColumns())
                     startDatalink()
                 }
             }
@@ -1795,9 +1887,17 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                     // with ENONET and its own resume loop can't help — with no network it moves zero
                     // bytes, trips the "no progress" guard, and pauses on the first attempt.
                     if (downloadRunning) resumeDownloadOnRejoin = true
+                    if (gridGroup.visibility == View.VISIBLE) {
+                        // Fail fast instead of waiting 5-15s for the BLE supervision timeout:
+                        // give the quick rejoin ~1.5s, and if Wi-Fi is still gone, disconnect cleanly.
+                        main.removeCallbacks(wifiLostCheck)
+                        main.postDelayed(wifiLostCheck, 1_500L)
+                    }
                     if (wifiRejoins >= MAX_WIFI_REJOINS) {
-                        logLine("WiFi: AP gone and $MAX_WIFI_REJOINS rejoin attempts used — " +
-                            "giving up, tap Offload to restart")
+                        logLine("WiFi: AP gone and $MAX_WIFI_REJOINS rejoin attempts used")
+                        if (gridGroup.visibility == View.VISIBLE) {
+                            handleCameraDisconnected("Wi-Fi AP lost")
+                        }
                         return@post
                     }
                     wifiRejoins++
@@ -1855,41 +1955,44 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                         return true
                     }
 
-                    datalink?.close()
-                    lastDatalinkError = null
-                    var (dl, files) = open(currentModel)
-                    if (superseded(dl)) return@Thread
-                    if (!dl.handshakeOk) {
-                        val alt = currentModel.alternate()
-                        logLine("datalink: nothing answered on udp/${currentModel.datalinkPort} — trying udp/${alt.datalinkPort}")
-                        runCatching { dl.close() }
-                        val retry = open(alt)
-                        dl = retry.first; files = retry.second
-                        if (dl.handshakeOk) logLine(
-                            "datalink: *** ${currentModel.name} actually speaks udp/${alt.datalinkPort} " +
-                                "(poke=${alt.tcpPoke}) — please report so the model table can be fixed ***"
-                        )
+                    try {
+                        datalink?.close()
+                        lastDatalinkError = null
+                        var (dl, files) = open(currentModel)
+                        if (superseded(dl)) return@Thread
+                        if (!dl.handshakeOk) {
+                            val alt = currentModel.alternate()
+                            logLine("datalink: nothing answered on udp/${currentModel.datalinkPort} — trying udp/${alt.datalinkPort}")
+                            runCatching { dl.close() }
+                            val retry = open(alt)
+                            dl = retry.first; files = retry.second
+                            if (dl.handshakeOk) logLine(
+                                "datalink: *** ${currentModel.name} actually speaks udp/${alt.datalinkPort} " +
+                                    "(poke=${alt.tcpPoke}) — please report so the model table can be fixed ***"
+                            )
+                        }
+                        if (superseded(dl)) return@Thread
+                        pendingSession = null
+                        datalink = dl
+                        dev.konraditurbe.osmosis.net.Highlights.provider = { h -> dl.getHighlights(h) }
+                        val reached = dl.handshakeOk
+                        if (reached) dl.startKeepAlive()
+                        storageForBit.clear()
+                        val fixed = applyStorageAndSort(files)
+                        logLine("MANIFEST: ${fixed.size} files — " +
+                            fixed.groupBy { it.storage }.entries.sortedBy { it.key }
+                                .joinToString(", ") { (s, list) -> "storage=$s (${list.size} files)" } +
+                            (if (dl.moreAvailable) " · more on scroll" else ""))
+                        main.post { showGrid(fixed, reached = reached) }
+                    } catch (t: Throwable) {
+                        logLine("datalink error: ${t.message}")
+                        lastDatalinkError = t.message
+                        main.post {
+                            if (gen == datalinkGen.get() && !isFinishing && !isDestroyed) {
+                                showGrid(emptyList(), reached = false)
+                            }
+                        }
                     }
-                    if (superseded(dl)) return@Thread
-                    pendingSession = null
-                    datalink = dl
-                    dev.konraditurbe.osmosis.net.Highlights.provider = { h -> dl.getHighlights(h) }
-                    // Whenever the camera answered: it holds the AP up, polls status for the pill, and
-                    // holds playback (#12). Gating on files.isNotEmpty() left an empty camera (e.g. an
-                    // Action 6 with no media) with a dead pill — status is only parsed in this loop.
-                    // Not when nothing answered: the socket is already closed, and the loop's playback
-                    // entry would log a camera "not answering" commands it never received (#32).
-                    val reached = dl.handshakeOk
-                    if (reached) dl.startKeepAlive()
-                    // Storage (/v2 mount) is resolved per file from its handle's store bit (internal
-                    // 0x40000000 → storage 1, else 0), confirmed by one HEAD per store. See resolveStorage.
-                    storageForBit.clear()
-                    val fixed = applyStorageAndSort(files)
-                    logLine("MANIFEST: ${fixed.size} files — " +
-                        fixed.groupBy { it.storage }.entries.sortedBy { it.key }
-                            .joinToString(", ") { (s, list) -> "storage=$s (${list.size} files)" } +
-                        (if (dl.moreAvailable) " · more on scroll" else ""))
-                    main.post { showGrid(fixed, reached = reached) }
                 }.start()
     }
 
@@ -1966,6 +2069,13 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
      *  not "empty camera". */
     private fun showGrid(files: List<CameraFile>, preserveFilters: Boolean = false, reached: Boolean = true) {
         // Reaching here = pairing + WiFi + datalink all worked → remember this camera, show the grid.
+        loadingManifest = false
+        galSkeleton.hide()
+        galSwipeRefresh.isRefreshing = false
+        galSwipeRefresh.isEnabled = adapter?.selectMode != true
+        findViewById<View>(R.id.btnGalEmptyAction).visibility = View.VISIBLE
+        findViewById<TextView>(R.id.galEmptyTitle).setText(R.string.gallery_no_match_title)
+        findViewById<TextView>(R.id.galEmptyDesc).setText(R.string.gallery_no_match_desc)
         setConnectProgress(100) // first media in — connection complete
         currentAddress?.let {
             savedCameras.save(it, offloadSsid, currentModelId)
@@ -2083,9 +2193,15 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             override fun getSpanSize(position: Int) =
                 if (ad.isHeader(position) || ad.viewMode == MediaGridAdapter.ViewMode.LIST) gridCols else 1
         }
+        grid.setHasFixedSize(true)
+        grid.recycledViewPool.setMaxRecycledViews(0, 24)
+        grid.recycledViewPool.setMaxRecycledViews(1, 24)
+        grid.recycledViewPool.setMaxRecycledViews(2, 12)
         grid.layoutManager = lm
         installGridSpacing()
         grid.adapter = ad
+        installGridPinchZoom()
+        galEmptyWrap.visibility = if (ad.visibleFiles().isEmpty()) View.VISIBLE else View.GONE
         queueAdapter = QueueListAdapter(loader, ::fmtBytes) { key ->
             adapter?.dequeuePaths(listOf(key))
         }
@@ -2097,9 +2213,106 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         logLine("Grid ready: ${files.size} files.")
     }
 
-    /** 3 columns portrait, 6 landscape — matches the old GridView numColumns. */
-    private fun gridColumns() =
-        if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 6 else 3
+    /** Saved column count (default 3 portrait / 6 landscape), clamped to pinch range. */
+    private fun gridColumns(): Int {
+        val prefs = getSharedPreferences("osmosis", MODE_PRIVATE)
+        val isLand = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        return if (isLand) {
+            prefs.getInt("grid_cols_land", 6).coerceIn(4, 7)
+        } else {
+            prefs.getInt("grid_cols_port", 3).coerceIn(2, 5)
+        }
+    }
+
+    private fun setGridColumns(cols: Int) {
+        val isLand = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val clamped = if (isLand) cols.coerceIn(4, 7) else cols.coerceIn(2, 5)
+        if (clamped == gridCols) return
+        gridCols = clamped
+        val prefs = getSharedPreferences("osmosis", MODE_PRIVATE)
+        prefs.edit().putInt(if (isLand) "grid_cols_land" else "grid_cols_port", clamped).apply()
+        (grid.layoutManager as? GridLayoutManager)?.let { lm ->
+            lm.spanCount = clamped
+            lm.spanSizeLookup.invalidateSpanIndexCache()
+        }
+        adapter?.setSpanCount(clamped)
+        installGridSpacing()
+        grid.invalidateItemDecorations()
+        grid.requestLayout()
+        grid.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    private var gridPinchListener: RecyclerView.OnItemTouchListener? = null
+
+    private fun installGridPinchZoom() {
+        gridPinchListener?.let { grid.removeOnItemTouchListener(it) }
+        var accum = 1f
+        var pinching = false
+        val sgd = android.view.ScaleGestureDetector(
+            this,
+            object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(d: android.view.ScaleGestureDetector): Boolean {
+                    val ad = adapter ?: return false
+                    if (ad.viewMode != MediaGridAdapter.ViewMode.GRID || ad.selectMode || loadingManifest) return false
+                    accum = 1f
+                    pinching = true
+                    galSwipeRefresh.isEnabled = false
+                    grid.parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
+                override fun onScale(d: android.view.ScaleGestureDetector): Boolean {
+                    if (!pinching) return false
+                    accum *= d.scaleFactor
+                    when {
+                        accum > 1.18f -> {
+                            setGridColumns(gridCols - 1)
+                            accum = 1f
+                        }
+                        accum < 0.84f -> {
+                            setGridColumns(gridCols + 1)
+                            accum = 1f
+                        }
+                    }
+                    return true
+                }
+                override fun onScaleEnd(d: android.view.ScaleGestureDetector) {
+                    pinching = false
+                    grid.parent?.requestDisallowInterceptTouchEvent(false)
+                    galSwipeRefresh.isEnabled = adapter?.selectMode != true && !loadingManifest
+                }
+            },
+        )
+        val listener = object : RecyclerView.OnItemTouchListener {
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: android.view.MotionEvent): Boolean {
+                val ad = adapter
+                if (ad == null || ad.viewMode != MediaGridAdapter.ViewMode.GRID || ad.selectMode || loadingManifest) {
+                    pinching = false
+                    return false
+                }
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) pinching = false
+                sgd.onTouchEvent(e)
+                if (e.pointerCount >= 2 || pinching || sgd.isInProgress) {
+                    rv.parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                return pinching || sgd.isInProgress
+            }
+            override fun onTouchEvent(rv: RecyclerView, e: android.view.MotionEvent) {
+                sgd.onTouchEvent(e)
+                if (e.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                    e.actionMasked == android.view.MotionEvent.ACTION_CANCEL
+                ) {
+                    if (pinching) {
+                        pinching = false
+                        rv.parent?.requestDisallowInterceptTouchEvent(false)
+                        galSwipeRefresh.isEnabled = adapter?.selectMode != true && !loadingManifest
+                    }
+                }
+            }
+            override fun onRequestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {}
+        }
+        gridPinchListener = listener
+        grid.addOnItemTouchListener(listener)
+    }
 
     // Only one spacing decoration is ever attached; re-created if the column count changes.
     private var gridSpacer: RecyclerView.ItemDecoration? = null
@@ -2140,6 +2353,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         galFilterDot = findViewById(R.id.galFilterDot)
         galLockBanner = findViewById(R.id.galLockBanner)
         galEmptyWrap = findViewById(R.id.galEmptyWrap)
+        galSkeleton = findViewById(R.id.galSkeleton)
         galDlRibbon = findViewById(R.id.galDlRibbon)
         galDlRibbonFill = findViewById(R.id.galDlRibbonFill)
         galDlRibbonFiles = findViewById(R.id.galDlRibbonFiles)
@@ -2200,7 +2414,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         btnGalBack.setOnClickListener {
             if (adapter?.selectMode == true) adapter?.exitSelectMode() else switchToSelector()
         }
-        findViewById<View>(R.id.btnGalMenu).setOnClickListener { showGalleryMenu(it) }
+        findViewById<View>(R.id.btnGalMenu).setOnClickListener { if (!loadingManifest) showGalleryMenu(it) }
         btnSelectAll.setOnClickListener {
             val skipped = adapter?.selectAllVisibleMulti() ?: 0
             if (skipped > 0) toast("Skipped $skipped burst — open burst to pick a frame")
@@ -2453,6 +2667,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
 
     private fun updateQueueAndSelectionUi() {
         val ad = adapter
+        if (!loadingManifest && ad != null && gridGroup.visibility == View.VISIBLE) {
+            galEmptyWrap.visibility = if (ad.visibleFiles().isEmpty()) View.VISIBLE else View.GONE
+        }
         val qCount = ad?.selectedCount() ?: 0
         tabQueueBadge.visibility = if (qCount > 0) View.VISIBLE else View.GONE
         tabQueueBadge.text = qCount.toString()
@@ -2879,11 +3096,37 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
      * a camera through pairing, WiFi join, and the datalink manifest to the first media. 0 hides it,
      * 100 completes and hides (the grid takes over).
      */
+    private var connectT0Ms = 0L
+    private var loadingManifest = false
+    private var connectGattMs = 0L
+    private var connectPairMs = 0L
+    private var connectWifiMs = 0L
+    private var connTimingLogged = false
+
+    private fun logConnectMilestone(stage: Int) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        when (stage) {
+            3 -> {
+                connectT0Ms = now; connectGattMs = 0L; connectPairMs = 0L; connectWifiMs = 0L
+                connTimingLogged = false
+            }
+            15 -> if (connectT0Ms > 0L && connectGattMs == 0L) connectGattMs = now - connectT0Ms
+            28 -> if (connectT0Ms > 0L && connectPairMs == 0L) connectPairMs = now - connectT0Ms
+            58 -> if (connectT0Ms > 0L && connectWifiMs == 0L) connectWifiMs = now - connectT0Ms
+            100 -> if (connectT0Ms > 0L && !connTimingLogged) {
+                connTimingLogged = true
+                val total = now - connectT0Ms
+                logLine("CONNECT TIMING: gatt=${connectGattMs}ms pair=${connectPairMs}ms wifi=${connectWifiMs}ms total=${total}ms")
+            }
+        }
+    }
+
     private fun setConnectProgress(pct: Int) {
+        logConnectMilestone(pct)
         val apply = {
             connectBar.visibility = View.GONE
             when {
-                pct <= 0 || pct >= 100 -> dismissConnectionSheet()
+                pct <= 0 || pct >= 58 -> dismissConnectionSheet()
                 else -> if (connSheetController.isShowing) updateConnectionSheetSteps(pct)
             }
             updateKeepScreenOn()
@@ -3472,12 +3715,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             // A drop while the gallery is up (status=19, camera terminated) means the camera is gone:
             // the gallery is now stale, so tear the session down and return to the camera selector.
             if (gridGroup.visibility == View.VISIBLE) {
-                logLine("Camera link lost — returning to camera list.")
-                datalink?.close()
-                apJoiner?.release()
-                grid.adapter = null
-                adapter = null
-                switchToSelector()
+                handleCameraDisconnected("BLE disconnected")
             } else {
                 logLine("Disconnected.")
                 // A drop after pairing is the normal WiFi handoff (keep the progress bar going);

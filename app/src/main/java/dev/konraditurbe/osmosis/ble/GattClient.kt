@@ -38,6 +38,7 @@ class GattClient(
     }
 
     private var gatt: BluetoothGatt? = null
+    @Volatile private var closed = false
     private val cccdQueue = ArrayDeque<BluetoothGattCharacteristic>()
 
     @Volatile
@@ -45,6 +46,7 @@ class GattClient(
         private set
 
     fun connect(device: BluetoothDevice) {
+        closed = false
         listener.onLog("GATT: connecting to ${device.address} ...")
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
     }
@@ -54,6 +56,8 @@ class GattClient(
     }
 
     fun close() {
+        closed = true
+        cccdQueue.clear()
         try {
             gatt?.close()
         } catch (_: Exception) {
@@ -85,11 +89,17 @@ class GattClient(
         }
     }
 
+    fun setConnectionPriority(priority: Int) {
+        runCatching { gatt?.requestConnectionPriority(priority) }
+    }
+
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (closed) return
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    listener.onLog("GATT: connected (status=$status); requesting MTU 517")
+                    listener.onLog("GATT: connected (status=$status); HIGH priority + MTU 517")
+                    runCatching { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
                     g.requestMtu(517)
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
@@ -100,7 +110,8 @@ class GattClient(
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
-            negotiatedMtu = mtu
+            if (closed) return
+            if (status == BluetoothGatt.GATT_SUCCESS && mtu > 23) negotiatedMtu = mtu
             listener.onLog("GATT: MTU=$mtu (status=$status); discovering services")
             g.discoverServices()
         }

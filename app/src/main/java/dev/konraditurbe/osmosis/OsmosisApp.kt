@@ -13,4 +13,9 @@ class OsmosisApp : Application() {
         super.onCreate()
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        dev.konraditurbe.osmosis.net.ImageLoader.trimMemory(level)
+    }
 }

@@ -38,9 +38,22 @@ class QueueListAdapter(
     private var downloading: Boolean = false
 
     fun submit(newRows: List<QueueRow>, isDownloading: Boolean) {
+        val oldRows = rows
+        val oldDl = downloading
         rows = newRows
         downloading = isDownloading
-        notifyDataSetChanged()
+        if (oldRows.isEmpty() && newRows.isEmpty()) return
+        if (oldDl != isDownloading) {
+            notifyDataSetChanged()
+            return
+        }
+        val diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(object : androidx.recyclerview.widget.DiffUtil.Callback() {
+            override fun getOldListSize() = oldRows.size
+            override fun getNewListSize() = newRows.size
+            override fun areItemsTheSame(o: Int, n: Int) = oldRows[o].key == newRows[n].key
+            override fun areContentsTheSame(o: Int, n: Int) = oldRows[o] == newRows[n]
+        })
+        diff.dispatchUpdatesTo(this)
     }
 
     fun updateProgress(key: String, pct: Int) {

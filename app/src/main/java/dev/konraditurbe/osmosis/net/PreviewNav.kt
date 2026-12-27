@@ -14,6 +14,7 @@ object PreviewNav {
     @Volatile var setQueued: ((path: String, queued: Boolean, trim: TrimRange?, member: CameraFile?) -> Unit)? = null
     @Volatile var toggleFavorite: ((file: CameraFile, on: Boolean, onResult: (Boolean) -> Unit) -> Unit)? = null
     @Volatile var deleteFile: ((file: CameraFile, onResult: (Boolean) -> Unit) -> Unit)? = null
+    @Volatile var onDisconnected: (() -> Unit)? = null
 
     fun clear() {
         items = emptyList()
@@ -22,5 +23,6 @@ object PreviewNav {
         setQueued = null
         toggleFavorite = null
         deleteFile = null
+        onDisconnected = null
     }
 }

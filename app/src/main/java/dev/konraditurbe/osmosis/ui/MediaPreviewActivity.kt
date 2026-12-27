@@ -81,6 +81,8 @@ class MediaPreviewActivity : AppCompatActivity() {
     private lateinit var btnMarkIn: Button
     private lateinit var btnMarkOut: Button
     private lateinit var btnTrimToggle: ImageButton
+    private lateinit var btnMute: ImageButton
+    private var isMuted = false
     private lateinit var trimCard: View
     private lateinit var trimReadout: TextView
     private lateinit var trimFilmstrip: LinearLayout
@@ -206,6 +208,11 @@ class MediaPreviewActivity : AppCompatActivity() {
         btnMarkIn = findViewById(R.id.btnMarkIn)
         btnMarkOut = findViewById(R.id.btnMarkOut)
         btnTrimToggle = findViewById(R.id.btnTrimToggle)
+        btnMute = findViewById(R.id.btnMute)
+        btnMute.setOnClickListener {
+            isMuted = !isMuted
+            applyMuteUi()
+        }
         trimCard = findViewById(R.id.trimCard)
         trimReadout = findViewById(R.id.trimReadout)
         trimFilmstrip = findViewById(R.id.trimFilmstrip)
@@ -230,6 +237,9 @@ class MediaPreviewActivity : AppCompatActivity() {
 
         setupTrimListeners()
         installSwipeAndTap()
+        dev.konraditurbe.osmosis.net.PreviewNav.onDisconnected = {
+            main.post { if (!isFinishing && !isDestroyed) finish() }
+        }
         btnTrimToggle.setOnClickListener {
             trimOpen = !trimOpen
             updateTrimUi()
@@ -328,6 +338,8 @@ class MediaPreviewActivity : AppCompatActivity() {
         groupPaths = emptyList(); groupThumbs = emptyList()   // strip only for the initially-tapped burst
         groupSizes = LongArray(0); groupDurations = IntArray(0)
         burstRow.removeAllViews(); burstStrip.visibility = View.GONE
+        trimFilmstrip.removeAllViews()
+        scrubbing = false
         main.removeCallbacks(highlightsRunnable)
         seekBar.marks = emptyList()
         scrubFrames.close()
@@ -742,6 +754,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         btnRew.setOnClickListener { seekBy(-5000) }
         btnFf.setOnClickListener { seekBy(5000) }
         btnCapture.setOnClickListener { captureFrame() }
+        applyMuteUi()
         // Dragging moves the *preview*, not the player: the frame under the thumb shows in a bubble
         // over the bar and the clip jumps once, on release. Seeking live used to fire a seek per
         // pixel of travel, each one a fresh range fetch over the camera's AP.
@@ -783,7 +796,7 @@ class MediaPreviewActivity : AppCompatActivity() {
 
         var lastScrubMs = 0L
         trimRangeSlider.addOnChangeListener { slider, value, fromUser ->
-            if (!fromUser || syncingTrimSlider) return@addOnChangeListener
+            if (!fromUser || syncingTrimSlider || !trimOpen) return@addOnChangeListener
             val durMs = videoDurationMs()
             if (durMs <= 0L) return@addOnChangeListener
             val vals = slider.values
@@ -862,6 +875,14 @@ class MediaPreviewActivity : AppCompatActivity() {
         } else "Drag handles to trim"
         if (refreshStrip && trimOpen && file.isVideo) refreshTrimFilmstrip()
         refreshQueueButton()
+    }
+
+    private fun applyMuteUi() {
+        exoPlayer?.volume = if (isMuted) 0f else 1f
+        btnMute.setImageResource(if (isMuted) R.drawable.ic_lucide_volume_x else R.drawable.ic_lucide_volume_2)
+        val color = ContextCompat.getColor(this, if (isMuted) R.color.osmo_accent else R.color.osmo_ink)
+        btnMute.imageTintList = android.content.res.ColorStateList.valueOf(color)
+        btnMute.contentDescription = if (isMuted) "Unmute audio" else "Mute audio"
     }
 
     private fun mmss(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
@@ -1098,7 +1119,9 @@ class MediaPreviewActivity : AppCompatActivity() {
                                     seekBar.max = dur.toInt()
                                     seekBar.invalidate()
                                     txtTotal.text = mmss(dur)
+                                    if (trimOpen) updateTrimUi(syncSlider = true, refreshStrip = true)
                                 }
+                                applyMuteUi()
                                 updatePlayIcon()
                                 main.removeCallbacks(tick)
                                 main.post(tick)
@@ -1150,6 +1173,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         statusText.visibility = View.GONE
         val player = ensurePlayer()
         player.setMediaItem(MediaItem.fromUri(uri))
+        player.volume = if (isMuted) 0f else 1f
         player.prepare()
         player.playWhenReady = true
     }
@@ -1177,7 +1201,10 @@ class MediaPreviewActivity : AppCompatActivity() {
                 while (bounds.outWidth / sample > dm.widthPixels || bounds.outHeight / sample > dm.heightPixels) sample *= 2
                 bmp = runCatching {
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
-                        BitmapFactory.Options().apply { inSampleSize = sample })
+                        BitmapFactory.Options().apply {
+                            inSampleSize = sample
+                            inPreferredConfig = Bitmap.Config.RGB_565
+                        })
                 }.getOrNull()
             }
             main.post {
@@ -1201,12 +1228,15 @@ class MediaPreviewActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        scrubbing = false
         exoPlayer?.pause()
         updatePlayIcon()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        dev.konraditurbe.osmosis.net.PreviewNav.onDisconnected = null
+        photoView.setImageDrawable(null)
         main.removeCallbacks(tick)
         main.removeCallbacks(highlightsRunnable)
         stopVideo()
