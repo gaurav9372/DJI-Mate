@@ -18,7 +18,7 @@ android {
     compileSdk 36
 
     defaultConfig {
-        applicationId "dev.konraditurbe.osmosis"
+        applicationId "dev.gaurav9372.djimate"
         minSdk 29
         targetSdk 36
         // Must exceed every code already in a tester's hands: 20 went out as
