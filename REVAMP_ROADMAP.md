@@ -125,3 +125,4 @@
 | 2026-12-27 | `a0f80b5` | Forked `KonradIT/osmosis` as `gaurav9372/DJI-Mate`, configured side-by-side `applicationId` (`dev.gaurav9372.djimate`) and `DJI Mate` label, verified debug build on `main` |
 | 2026-12-27 | Docs | Completed full UI/UX/performance audit; added `REVAMP_ROADMAP.md` and updated `README.md` |
 | 2026-12-27 | Phase 1 | Locked Option A (Cinema Slate + Action Amber); upgraded deps + ViewBinding, Coil + 64 MB disk cache, payload grid updates + async DiffUtil, rounded 1:1 tiles, smooth transitions, collapsed dead gaps, scoped `FLAG_KEEP_SCREEN_ON` |
+| 2026-12-27 | Fix | Fixed Cameras & Gallery screens overlapping after connect (`mainRoot` converted from `LinearLayout` to full-screen `FrameLayout` with deterministic crossfade); added `MaterialToolbar` with Back arrow on Gallery screen |

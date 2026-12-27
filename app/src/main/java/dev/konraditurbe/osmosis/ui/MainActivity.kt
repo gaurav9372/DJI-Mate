@@ -88,6 +88,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
     private lateinit var cameraAdapter: CameraListAdapter
     private lateinit var selectorGroup: View
     private lateinit var gridGroup: View
+    private lateinit var galleryToolbar: com.google.android.material.appbar.MaterialToolbar
     private lateinit var selectorHint: TextView
     private lateinit var connectBar: LinearProgressIndicator
     private lateinit var savedCameras: SavedCameras
@@ -330,6 +331,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         cameraList = findViewById(R.id.cameraList)
         selectorGroup = findViewById(R.id.selectorGroup)
         gridGroup = findViewById(R.id.gridGroup)
+        galleryToolbar = findViewById(R.id.galleryToolbar)
+        galleryToolbar.setNavigationOnClickListener { switchToSelector() }
         selectorHint = findViewById(R.id.selectorHint)
         connectBar = findViewById(R.id.connectBar)
         statusPill = findViewById(R.id.statusPill)
@@ -1016,14 +1019,28 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
     }
 
     private fun switchToGrid() {
+        selectorGroup.animate().cancel()
+        gridGroup.animate().cancel()
+        androidx.transition.TransitionManager.endTransitions(findViewById(R.id.mainRoot))
+        androidx.transition.TransitionManager.endTransitions(selectorGroup as android.view.ViewGroup)
+        connectBar.visibility = View.GONE
+        galleryToolbar.title = getString(R.string.gallery_title)
+
         if (gridGroup.visibility != View.VISIBLE) {
-            androidx.transition.TransitionManager.beginDelayedTransition(
-                findViewById(R.id.mainRoot),
-                androidx.transition.Fade().setDuration(200L),
-            )
+            gridGroup.alpha = 0f
+            gridGroup.visibility = View.VISIBLE
+            gridGroup.animate()
+                .alpha(1f)
+                .setDuration(180L)
+                .withEndAction {
+                    selectorGroup.visibility = View.GONE
+                    selectorGroup.alpha = 1f
+                }
+                .start()
+        } else {
+            selectorGroup.visibility = View.GONE
+            gridGroup.alpha = 1f
         }
-        selectorGroup.visibility = View.GONE
-        gridGroup.visibility = View.VISIBLE
         updateKeepScreenOn()
     }
 
@@ -1033,14 +1050,25 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         // camera from re-advertising ("not available" on rescan) and wedged the next camera's connect on
         // its first GATT step. teardownOffload is null-safe/idempotent, so redundant callers are fine.
         teardownOffload()
+        selectorGroup.animate().cancel()
+        gridGroup.animate().cancel()
+        androidx.transition.TransitionManager.endTransitions(findViewById(R.id.mainRoot))
+
         if (selectorGroup.visibility != View.VISIBLE) {
-            androidx.transition.TransitionManager.beginDelayedTransition(
-                findViewById(R.id.mainRoot),
-                androidx.transition.Fade().setDuration(180L),
-            )
+            selectorGroup.alpha = 1f
+            selectorGroup.visibility = View.VISIBLE
+            gridGroup.animate()
+                .alpha(0f)
+                .setDuration(160L)
+                .withEndAction {
+                    gridGroup.visibility = View.GONE
+                    gridGroup.alpha = 1f
+                }
+                .start()
+        } else {
+            gridGroup.visibility = View.GONE
+            selectorGroup.alpha = 1f
         }
-        gridGroup.visibility = View.GONE
-        selectorGroup.visibility = View.VISIBLE
         updateKeepScreenOn()
         startCameraScan(select = true)
     }
@@ -1917,8 +1945,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
      * 100 completes and hides (the grid takes over).
      */
     private fun setConnectProgress(pct: Int) = main.post {
-        // Collapse dead space when idle; smoothly animate in/out when connecting.
-        val parent = connectBar.parent as? android.view.ViewGroup
+        // Never trigger a layout transition on the selector if the gallery screen is already active.
+        val selectorVisible = selectorGroup.visibility == View.VISIBLE
+        val parent = if (selectorVisible) connectBar.parent as? android.view.ViewGroup else null
         when {
             pct <= 0 -> if (connectBar.visibility != View.GONE) {
                 parent?.let { androidx.transition.TransitionManager.beginDelayedTransition(it) }

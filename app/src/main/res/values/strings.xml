@@ -79,6 +79,7 @@
     <string name="gps_notif_not_healthy">not healthy</string>
 
     <!-- Gallery -->
+    <string name="gallery_title">Gallery</string>
     <string name="filter_photos">Photos</string>
     <string name="filter_videos">Videos</string>
     <string name="filter_faved">Faved</string>
