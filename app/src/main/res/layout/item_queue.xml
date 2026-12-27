@@ -19,12 +19,30 @@
         android:orientation="horizontal"
         android:paddingEnd="8dp">
 
-        <ImageView
-            android:id="@+id/qThumb"
+        <FrameLayout
             android:layout_width="60dp"
-            android:layout_height="match_parent"
-            android:contentDescription="@string/cd_thumbnail"
-            android:scaleType="centerCrop" />
+            android:layout_height="match_parent">
+
+            <ImageView
+                android:id="@+id/qThumb"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/cd_thumbnail"
+                android:scaleType="centerCrop" />
+
+            <ImageView
+                android:id="@+id/qSavedBadge"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="top|start"
+                android:layout_margin="5dp"
+                android:background="@drawable/bg_badge_saved"
+                android:contentDescription="@string/downloaded_label"
+                android:padding="3dp"
+                android:src="@drawable/ic_check"
+                android:visibility="gone"
+                app:tint="@color/white" />
+        </FrameLayout>
 
         <View
             android:layout_width="1dp"

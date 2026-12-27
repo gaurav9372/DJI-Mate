@@ -45,7 +45,7 @@
     <string name="section_prev_connected">Previously Connected</string>
     <string name="diagnostic_logs">Diagnostic logs</string>
     <string name="about_app">About DJI Mate</string>
-    <string name="about_body">Fork of KonradIT/osmosis (MIT License) with Cinema Slate + Action Amber redesign.</string>
+    <string name="about_body">A fast, lightweight companion app for your DJI Osmo camera. Browse, preview, trim, and download photos and videos directly over local Wi-Fi, sync phone GPS data, or stream live to RTMP — no cloud account required.</string>
     <string name="about_version_label">Version</string>
     <string name="about_network_label">Network</string>
     <string name="about_network_value">Local AP only (192.168.2.1)</string>

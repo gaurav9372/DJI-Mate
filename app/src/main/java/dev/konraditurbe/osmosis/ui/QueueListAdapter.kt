@@ -20,11 +20,13 @@ data class QueueRow(
     val trim: TrimRange?,
     val sizeBytes: Long,
     val progressPct: Int,
+    val done: Boolean = false,
 )
 
 /**
  * Flush-Slab Queue tab adapter: upper row shows filename (left) + size (right), bottom row shows
- * live per-item amber progress bar. Remove (`×`) button appears only when idle.
+ * live per-item progress bar (amber while downloading, green at 100% with thumbnail check badge).
+ * Remove (`×`) button appears only when idle and not completed.
  */
 class QueueListAdapter(
     private val loader: ImageLoader?,
@@ -44,7 +46,16 @@ class QueueListAdapter(
     fun updateProgress(key: String, pct: Int) {
         val idx = rows.indexOfFirst { it.key == key }
         if (idx < 0) return
-        rows = rows.toMutableList().also { it[idx] = it[idx].copy(progressPct = pct.coerceIn(0, 100)) }
+        val cur = rows[idx]
+        if (cur.done) return
+        rows = rows.toMutableList().also { it[idx] = cur.copy(progressPct = pct.coerceIn(0, 100)) }
+        notifyItemChanged(idx, PAYLOAD_PROGRESS)
+    }
+
+    fun markDone(key: String) {
+        val idx = rows.indexOfFirst { it.key == key }
+        if (idx < 0) return
+        rows = rows.toMutableList().also { it[idx] = it[idx].copy(progressPct = 100, done = true) }
         notifyItemChanged(idx, PAYLOAD_PROGRESS)
     }
 
@@ -55,19 +66,27 @@ class QueueListAdapter(
         return VH(v)
     }
 
+    private fun applyBarAndBadge(holder: VH, r: QueueRow) {
+        val ctx = holder.itemView.context
+        val colorRes = if (r.done) R.color.osmo_green else R.color.osmo_accent
+        holder.bar.setIndicatorColor(androidx.core.content.ContextCompat.getColor(ctx, colorRes))
+        holder.bar.progress = if (r.done) 100 else r.progressPct
+        holder.savedBadge.visibility = if (r.done) View.VISIBLE else View.GONE
+        holder.remove.visibility = if (downloading || r.done) View.GONE else View.VISIBLE
+    }
+
     override fun onBindViewHolder(holder: VH, position: Int) {
         val r = rows[position]
         holder.name.text = r.file.name
         holder.size.text = fmtBytes(r.sizeBytes)
-        holder.bar.progress = r.progressPct
-        holder.remove.visibility = if (downloading) View.GONE else View.VISIBLE
+        applyBarAndBadge(holder, r)
         holder.remove.setOnClickListener { onRemove(r.key) }
         loader?.load(r.file.thumbUrlPath(), holder.thumb)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int, payloads: MutableList<Any>) {
         if (payloads.contains(PAYLOAD_PROGRESS)) {
-            holder.bar.progress = rows[position].progressPct
+            applyBarAndBadge(holder, rows[position])
         } else {
             super.onBindViewHolder(holder, position, payloads)
         }
@@ -75,6 +94,7 @@ class QueueListAdapter(
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val thumb: ImageView = v.findViewById(R.id.qThumb)
+        val savedBadge: ImageView = v.findViewById(R.id.qSavedBadge)
         val name: TextView = v.findViewById(R.id.qName)
         val size: TextView = v.findViewById(R.id.qSize)
         val bar: LinearProgressIndicator = v.findViewById(R.id.qItemBar)

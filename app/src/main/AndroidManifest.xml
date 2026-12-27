@@ -12,9 +12,10 @@
     <!-- Location: legacy BLE scan (<=30) AND the R-SDK GPS-sync feature (all SDKs). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
-    <!-- R-SDK GPS sync: a location-typed foreground service streams phone GPS into the camera. -->
+    <!-- R-SDK GPS sync + background media downloads foreground services. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- WiFi: join the camera's AP (no internet) via WifiNetworkSpecifier. -->
@@ -58,6 +59,10 @@
             android:name=".rsdk.GpsService"
             android:exported="false"
             android:foregroundServiceType="location" />
+        <service
+            android:name=".net.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Serves gzipped "Save logs" files to the share sheet via content:// URIs. -->
         <provider

@@ -18,8 +18,8 @@
 | **Active Branch**             | `main` *(single local branch, pushed to `origin/main`)*                             |
 | **Base Version**              | `1.6.1-rc2` (`versionCode 47`)                                                      |
 | **Target Hardware**           | DJI Osmo Action 5 Pro *(primary)* — all `main`-branch Osmo cameras remain supported |
-| **Build Status**              | Phase 1 built & installed on Galaxy A55 (`dev.gaurav9372.djimate`, 0 crashes)       |
-| **Current Phase**             | Phase 1 (non-UX fixes & Cinema Slate + Action Amber theme)                          |
+| **Build Status**              | Android revamp built & installed on Galaxy A55 (`dev.gaurav9372.djimate`, 0 crashes) |
+| **Current Phase**             | Phase 3 complete — real-camera QA & polish                                          |
 | **Test Device**               | Samsung Galaxy A55 (`SM-A556E`, Android 17 / API 37)                                |
 | **Last Updated**              | 2026-12-27                                                                          |
 
@@ -76,7 +76,7 @@
 - [x] Configure separate `applicationId` (`dev.gaurav9372.djimate`) and `app_name` (`DJI Mate`) for side-by-side install
 - [x] Verify baseline debug APK builds cleanly (`app-debug.apk`, 12.23 MB)
 - [x] Consolidate onto single local `main` branch and push baseline commit (`a0f80b5`)
-- [x] Create `REVAMP_ROADMAP.md` and update `README.md`
+- [x] Create `REVAMP_ROADMAP.md` and rename `README.md` → `About.md` (leaving `README.md` empty for now)
 
 ### Phase 1 — Foundation, Theme & Smoothness
 - [x] Refresh `androidx` / Material 3 / Coroutines dependencies in [app/build.gradle](app/build.gradle)
@@ -87,36 +87,36 @@
 - [x] Animate transitions between camera selector ↔ gallery and collapse `invisible` dead whitespace (`connectBar`, `progressArea`)
 - [x] Redesign [item_media.xml](app/src/main/res/layout/item_media.xml): rounded `12dp` 1:1 square cards (`SquareCardView`) with Action Amber selection border ring
 - [x] Limit `FLAG_KEEP_SCREEN_ON` to active connect / Wi-Fi join / download sessions only
-- [ ] *(Deferred — UX phase)* Already-downloaded badge in grid & clean duration/type pill redesign
-- [ ] *(Deferred — UX phase)* Fix Select-mode tap behavior (tap anywhere on a cell to toggle selection)
+- [x] Already-downloaded badge in grid & clean duration/type pill redesign
+- [x] Fix Select-mode tap behavior (tap anywhere on a cell to toggle selection)
 
 ### Phase 2 — Navigation, Connection & Download UX
-- [ ] Add proper `MaterialToolbar` on Cameras and Gallery screens (Back, camera title/switcher, overflow menu)
-- [ ] Move `"Save logs"` (and app info/preferences) into a clean overflow menu / Settings bottom sheet
-- [ ] Replace oversized always-visible `StatusPillView` with a compact expandable camera status chip (battery, storage, Wi-Fi state)
-- [ ] Add visible `⋮` action menu on camera rows (keeping swipe-left optional)
-- [ ] Add a **step-by-step connection bottom sheet** (*Bluetooth → Approve on Action 5 Pro → Join Wi-Fi → Loading media*)
-- [ ] Add a **Download Queue bottom sheet** (list of queued clips, trim indicators, total size, live speed/ETA, **Cancel** button, retry failed)
-- [ ] Add a **contextual selection action bar** (visible Select All, Favorite, Delete, Download — removing hidden long-press discovery)
-- [ ] Replace Toast-only empty/error messages with proper inline empty/error states and Retry/Action buttons
+- [x] Clean flat `54dp` title bars across Choose Device, Gallery, Queue, and Info (elevated `#12151A` surface matching tab bar + `1dp` `#222730` divider)
+- [x] Move `"Save logs"` and `"About DJI Mate"` into overflow menu / Info → Tools
+- [x] Replace oversized always-visible `StatusPillView` with flat dynamic battery indicator in Gallery & full status cards in Info
+- [x] Simplify flow by removing intermediate Choose Mode screen (**tap online camera → 4-step sheet → Gallery**; long-press saved card → **Forget camera**)
+- [x] Add a **step-by-step connection bottom sheet** (`sheet_connecting.xml`: pairing → waking AP → joining Wi-Fi → loading media)
+- [x] Add a **Queue tab** (Flush-Slab rows, total weighted progress card, live speed/ETA, **Cancel** button, green completed bars + ticks, **All files downloaded** summary modal with auto-clear on dismiss)
+- [x] Add press-and-hold **Multi-Select** with `46dp` size/ETA ribbon, `Select all pending`, `Delete · Favorite · Download` context bar, and **`Delete from Phone`** modal option
+- [x] Replace Toast-only empty/error messages with proper inline empty states and action buttons
 
 ### Phase 3 — Pro Media Preview & Player
 - [x] Replace `VideoView` with **Media3 ExoPlayer** (smooth buffering, accurate scrubbing, automatic fallback across proxy candidates)
 - [x] Replace emoji `"🔶"` in [HighlightSeekBar.kt](app/src/main/java/dev/konraditurbe/osmosis/ui/HighlightSeekBar.kt) with crisp vector diamond markers
 - [x] Replace Holo-era system drawables with consistent **Lucide** vector icons (ISC License — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md))
-- [x] Restyle [activity_preview.xml](app/src/main/res/layout/activity_preview.xml) and [dialog_rtmp.xml](app/src/main/res/layout/dialog_rtmp.xml) to match Cinema Slate + Action Amber (`TextInputLayout`, Material spinners, rounded overlay chips)
+- [x] Restyle [activity_preview.xml](app/src/main/res/layout/activity_preview.xml) and [dialog_rtmp.xml](app/src/main/res/layout/dialog_rtmp.xml) (bottom sheet) to match Cinema Slate + Action Amber
 - [x] Silence `@ExperimentalCoilApi` warnings in [ImageLoader.kt](app/src/main/java/dev/konraditurbe/osmosis/net/ImageLoader.kt) and deprecated `scaledDensity` / `android.R.string.yes`/`no` warnings
-- [ ] *(Deferred — UX phase)* Replace `"["` / `"]"` text buttons with a visual **trim range slider** showing live trimmed duration & estimated file size
-- [ ] *(Deferred — UX phase)* Add visible **Back button**, **item counter** (`4 / 28`), **Favorite**, **Delete**, and **File Info** controls in preview
-- [ ] *(Deferred — UX phase)* Upgrade swipe navigation from raw `GestureDetector.onFling` to smooth slide transitions (`ViewPager2` or animated drag)
+- [x] Add collapsible **Trim** UI toggled by scissors icon (`btnTrimToggle`)
+- [x] Add visible **Back button**, unified 4-button bottom bar (**Delete · Favorite · Download · Info**), and **Clip Details** bottom sheet in preview
+- [x] Smooth Material transitions (`FastOutSlowInInterpolator`) across screens, tabs, and Preview (`res/anim/slide_*.xml`)
 
 ---
 
 ## Open Decisions
 
-- [x] **Visual style:** Dark-first **Option A: Cinema Slate + Action Amber** (`#0E1013` / `#171A1F` / `#FF9F2E`)
-- [x] **Scope order:** Non-UX performance, theme & foundation fixes first; UX flow changes deferred to later phase
-- [ ] **Next phase trigger:** Test Phase 1 build on Galaxy A55 with Action 5 Pro, then pick Phase 2/3 items
+- [x] **Visual style:** Dark-first **Option A: Cinema Slate + Action Amber** (`#0E1013` / `#12151A` / `#171A1F` / `#FF9F2E`)
+- [x] **Scope order:** Non-UX performance, theme & foundation fixes first; UX flow changes ported and tested on Galaxy A55
+- [x] **Next phase trigger:** Full Android revamp installed and tested on Galaxy A55 with Osmo Action 5 Pro
 
 ---
 
@@ -129,3 +129,5 @@
 | 2026-12-27 | Phase 1 | Locked Option A (Cinema Slate + Action Amber); upgraded deps + ViewBinding, Coil + 64 MB disk cache, payload grid updates + async DiffUtil, rounded 1:1 tiles, smooth transitions, collapsed dead gaps, scoped `FLAG_KEEP_SCREEN_ON` |
 | 2026-12-27 | Fix | Fixed Cameras & Gallery screens overlapping after connect (`mainRoot` converted from `LinearLayout` to full-screen `FrameLayout` with deterministic crossfade); added `MaterialToolbar` with Back arrow on Gallery screen |
 | 2026-12-27 | Option 1 | Migrated preview player to **Media3 ExoPlayer `1.4.1`**, adopted **Lucide Icons** (ISC, commercially free), replaced emoji highlight markers with vector diamonds, restyled `activity_preview.xml` & `dialog_rtmp.xml`, cleaned compiler warnings |
+| 2026-12-27 | `c379d99` | Ported full Android revamp (Setup, Choose Device, Gallery/Queue/Info tabs, Preview, RTMP bottom sheet), continuous BLE scan + 4s stale eviction, 4-step Connection Bottom Sheet + `teardownOffload` race fix, **Delete from Phone** modal (Option A count on mixed selections), renamed `README.md` → `About.md` (empty `README.md`) |
+| 2026-12-27 | Post-QA | Added smooth Material transitions (`FastOutSlowInInterpolator` + `res/anim/slide_*.xml`), `#12151A` status/title bars with `1dp` dividers, Queue green completion bars/ticks + **All files downloaded** modal with auto-clear, removed intermediate **Choose Mode** screen (direct tap → Gallery, long-press saved card → Forget camera), updated `about_body` copy |

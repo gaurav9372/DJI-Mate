@@ -1618,6 +1618,7 @@ button { cursor: pointer; }
   overflow: hidden;
 }
 .queue-thumb {
+  position: relative;
   height: 100%;
   width: auto;
   aspect-ratio: 1 / 1;
@@ -1626,6 +1627,17 @@ button { cursor: pointer; }
   overflow: hidden;
   flex-shrink: 0;
 }
+.queue-thumb .tile-badge.saved {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.queue-thumb .tile-badge .icon-xs { width: 11px; height: 11px; }
 .queue-meta {
   flex: 1;
   min-width: 0;
@@ -1669,7 +1681,15 @@ button { cursor: pointer; }
   width: 0%;
   border-radius: 99px;
   background: var(--accent);
-  transition: width 140ms linear;
+  transition: width 140ms linear, background-color 180ms ease;
+}
+.queue-bar-fill.done {
+  background: var(--green, #3DD68C);
+}
+.confirm-icon-circle.success {
+  background: var(--green-soft, rgba(61, 214, 140, 0.14));
+  color: var(--green, #3DD68C);
+  border-color: rgba(61, 214, 140, 0.35);
 }
 .q-cancel-top {
   display: inline-flex;

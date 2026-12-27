@@ -83,6 +83,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
     private var dlPendingAutoStart = false
     private var dlActiveKey: String? = null
     private val dlProgressMap = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val dlCompletedRows = mutableListOf<QueueRow>()
+    private val dlCompletedKeys = HashSet<String>()
     private var queueAdapter: QueueListAdapter? = null
     private lateinit var galSwipeRefresh: androidx.swiperefreshlayout.widget.SwipeRefreshLayout
     private lateinit var tabGalleryPage: View
@@ -154,27 +156,24 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
     private lateinit var cameraAdapter: CameraListAdapter
     private lateinit var setupGroup: View
     private lateinit var selectorGroup: View
-    private lateinit var deviceHubGroup: View
     private lateinit var gridGroup: View
     private lateinit var selectorHint: TextView
     private lateinit var scanDot: View
     private lateinit var connectBar: LinearProgressIndicator
     private lateinit var savedCameras: SavedCameras
     private lateinit var lockBanner: TextView
-    private lateinit var hubLockBanner: TextView
-    private lateinit var hubOfflineNote: TextView
-    private lateinit var hubBrowseCard: View
-    private lateinit var hubGpsCard: View
-    private lateinit var hubRtmpCard: View
-    private lateinit var hubFooterModel: TextView
-    private lateinit var hubFooterSsid: TextView
-    private lateinit var btnHubOverflow: View
-    private var selectedHubRow: CamRow? = null
     private var vpnSeenAtStart = false
     private var setupShownOnce = false
     private var overflowPopup: android.widget.PopupWindow? = null
-    private var connSheet: com.google.android.material.bottomsheet.BottomSheetDialog? = null
-    private var connSheetView: View? = null
+    private val connSheetController by lazy {
+        ConnectionSheetController(this) {
+            if (connecting || offloadMode) {
+                teardownOffload()
+                toast("Connection cancelled")
+                if (gridGroup.visibility != View.VISIBLE) startCameraScan(select = true)
+            }
+        }
+    }
     private val emaRssi = HashMap<String, Double>()
     private val lastSeenMs = HashMap<String, Long>()
     private var pendingGpsTarget: Pair<String, String>? = null // (mac, name) awaiting location perms
@@ -410,7 +409,6 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                         showTab(HomeTab.GALLERY)
                     }
                     gridGroup.visibility == View.VISIBLE -> switchToSelector()
-                    deviceHubGroup.visibility == View.VISIBLE -> closeDeviceHub()
                     else -> {
                         isEnabled = false
                         onBackPressedDispatcher.onBackPressed()
@@ -423,28 +421,17 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         cameraList = findViewById(R.id.cameraList)
         setupGroup = findViewById(R.id.setupGroup)
         selectorGroup = findViewById(R.id.selectorGroup)
-        deviceHubGroup = findViewById(R.id.deviceHubGroup)
         gridGroup = findViewById(R.id.gridGroup)
         selectorHint = findViewById(R.id.selectorHint)
         scanDot = findViewById(R.id.scanDot)
         connectBar = findViewById(R.id.connectBar)
-        hubLockBanner = findViewById(R.id.hubLockBanner)
-        hubOfflineNote = findViewById(R.id.hubOfflineNote)
-        hubBrowseCard = findViewById(R.id.hubBrowseCard)
-        hubGpsCard = findViewById(R.id.hubGpsCard)
-        hubRtmpCard = findViewById(R.id.hubRtmpCard)
-        hubFooterModel = findViewById(R.id.hubFooterModel)
-        hubFooterSsid = findViewById(R.id.hubFooterSsid)
-        btnHubOverflow = findViewById(R.id.btnHubOverflow)
         savedCameras = SavedCameras(getSharedPreferences("osmosis", MODE_PRIVATE))
         findViewById<View>(R.id.btnRescan).setOnClickListener { startCameraScan(select = true) }
         findViewById<View>(R.id.btnCamOverflow).setOnClickListener { showChooseDeviceMenu(it) }
-        findViewById<View>(R.id.btnHubBack).setOnClickListener { closeDeviceHub() }
-        btnHubOverflow.setOnClickListener { showDeviceHubMenu(it) }
-        hubBrowseCard.setOnClickListener { selectedHubRow?.let { onCamRowClick(it) } }
-        hubGpsCard.setOnClickListener { selectedHubRow?.let { onCamRowGps(it) } }
-        hubRtmpCard.setOnClickListener { selectedHubRow?.let { onCamRowLivestream(it) } }
-        cameraAdapter = CameraListAdapter { r -> openDeviceHub(r) }
+        cameraAdapter = CameraListAdapter(
+            onTap = { r -> onCamRowClick(r) },
+            onLongPress = { r -> onCamRowDelete(r) },
+        )
         cameraList.layoutManager = LinearLayoutManager(this)
         cameraList.adapter = cameraAdapter
         (cameraList.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
@@ -468,7 +455,6 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             }
         }
         lockBanner.setOnClickListener(stopSessionClick)
-        hubLockBanner.setOnClickListener(stopSessionClick)
         galLockBanner.setOnClickListener(stopSessionClick)
 
         wireSetupChecklist()
@@ -542,7 +528,6 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                 setupShownOnce = true
                 setupGroup.visibility = View.VISIBLE
                 selectorGroup.visibility = View.GONE
-                deviceHubGroup.visibility = View.GONE
                 renderSetup()
             }
             else -> startCameraScan(select = true)
@@ -575,6 +560,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
 
     override fun onDestroy() {
         super.onDestroy()
+        dev.konraditurbe.osmosis.net.DownloadBridge.clearCallbacks()
         // Deliberately NOT closing the log file here: GPS sync runs as a foreground service and the
         // user is usually out with the Activity long gone, so the file has to stay open for it. Every
         // line is flushed, so nothing is lost if the process dies; the toggle closes it explicitly.
@@ -600,7 +586,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         override fun run() {
             if (isFinishing || isDestroyed) return
             if (!connecting && !offloadMode && !GpsSyncState.locked && !rtmpBusy && !rtmpStreaming &&
-                (selectorGroup.visibility == View.VISIBLE || deviceHubGroup.visibility == View.VISIBLE)
+                selectorGroup.visibility == View.VISIBLE
             ) {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val stale = lastSeenMs.filterValues { now - it > 4_000L }.keys.toList()
@@ -611,7 +597,6 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                         emaRssi.remove(mac)
                     }
                     rebuildCameraList()
-                    refreshOpenHubIfMatching()
                 }
             }
             main.postDelayed(this, 1_000L)
@@ -622,7 +607,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         super.onStart()
         dev.konraditurbe.osmosis.rsdk.GpsSyncState.addListener(gpsStateListener)
         main.postDelayed(pruneStaleRunnable, 1_000L)
-        if ((selectorGroup.visibility == View.VISIBLE || deviceHubGroup.visibility == View.VISIBLE) &&
+        if (selectorGroup.visibility == View.VISIBLE &&
             !connecting && !GpsSyncState.locked && !rtmpBusy && !rtmpStreaming &&
             isBtEnabled() && hasNearbyPerms() && scanner?.isScanning() != true
         ) {
@@ -687,7 +672,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                 Triple(R.drawable.bg_lock_rtmp, R.color.osmo_danger, getString(R.string.rtmp_connecting_banner, streamWho, rtmpStep))
             else -> null
         }
-        listOf(lockBanner, hubLockBanner, galLockBanner).forEach { tv ->
+        listOf(lockBanner, galLockBanner).forEach { tv ->
             if (banner != null) {
                 tv.setBackgroundResource(banner.first)
                 tv.setTextColor(ContextCompat.getColor(this, banner.second))
@@ -753,14 +738,31 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         }
         findViewById<View>(R.id.btnSetupContinue).setOnClickListener {
             if (!isSetupReady()) return@setOnClickListener
-            setupGroup.animate().alpha(0f).setDuration(160L).withEndAction {
-                setupGroup.visibility = View.GONE
-                setupGroup.alpha = 1f
-                selectorGroup.alpha = 0f
-                selectorGroup.visibility = View.VISIBLE
-                selectorGroup.animate().alpha(1f).setDuration(180L).start()
-                startCameraScan(select = true)
-            }.start()
+            val ease = androidx.interpolator.view.animation.FastOutSlowInInterpolator()
+            val shift = 24f * resources.displayMetrics.density
+            setupGroup.animate().cancel()
+            selectorGroup.animate().cancel()
+            selectorGroup.alpha = 0f
+            selectorGroup.translationX = shift
+            selectorGroup.visibility = View.VISIBLE
+            setupGroup.animate()
+                .alpha(0f)
+                .translationX(-shift * 0.5f)
+                .setDuration(180L)
+                .setInterpolator(ease)
+                .withEndAction {
+                    setupGroup.visibility = View.GONE
+                    setupGroup.alpha = 1f
+                    setupGroup.translationX = 0f
+                }
+                .start()
+            selectorGroup.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setDuration(220L)
+                .setInterpolator(ease)
+                .withEndAction { startCameraScan(select = true) }
+                .start()
         }
     }
 
@@ -837,245 +839,30 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
 
     private fun showChooseDeviceMenu(anchor: View) {
         overflowPopup?.dismiss()
-        val prefs = getSharedPreferences("osmosis", MODE_PRIVATE)
-        val view = layoutInflater.inflate(R.layout.popup_choose_device, null)
-        val sw = view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.menuLogsSwitch)
-        sw.isChecked = prefs.getBoolean("save_logs", false)
-        val tintSwitch = { on: Boolean ->
-            val track = ContextCompat.getColor(this, if (on) R.color.osmo_accent else R.color.osmo_track)
-            val thumb = ContextCompat.getColor(this, if (on) R.color.osmo_on_accent else R.color.osmo_ink)
-            sw.trackTintList = android.content.res.ColorStateList.valueOf(track)
-            sw.thumbTintList = android.content.res.ColorStateList.valueOf(thumb)
-        }
-        tintSwitch(sw.isChecked)
-
-        val popup = android.widget.PopupWindow(
-            view,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            true,
-        ).apply {
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-            elevation = 12f
-        }
-        view.findViewById<View>(R.id.menuLogsRow).setOnClickListener {
-            val next = !sw.isChecked
-            sw.isChecked = next
-            tintSwitch(next)
-            prefs.edit().putBoolean("save_logs", next).apply()
-            if (next) {
-                startFileLogging()
-                toast("Diagnostic logging on")
-            } else {
-                val saved = FileLog.currentFile()
-                stopFileLogging()
-                if (saved != null && saved.exists() && saved.length() > 0) offerToShareLogs(saved)
-            }
-        }
-        view.findViewById<View>(R.id.menuAboutRow).setOnClickListener {
-            popup.dismiss()
-            showAboutSheet()
-        }
-        overflowPopup = popup
-        popup.showAsDropDown(anchor, 0, (4 * resources.displayMetrics.density).toInt(), android.view.Gravity.END)
-    }
-
-    private fun showAboutSheet() {
-        val dlg = com.google.android.material.bottomsheet.BottomSheetDialog(this)
-        val dp = resources.displayMetrics.density
-        val pad = (20 * dp).toInt()
-        val box = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.osmo_surface))
-            setPadding(pad, (18 * dp).toInt(), pad, (24 * dp).toInt())
-        }
-        box.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.osmo_ink))
-            textSize = 18f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        })
-        box.addView(TextView(this).apply {
-            text = getString(R.string.about_body)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.osmo_muted))
-            textSize = 12.5f
-            setPadding(0, (4 * dp).toInt(), 0, (14 * dp).toInt())
-        })
-        fun infoRow(label: String, value: String) {
-            val row = android.widget.LinearLayout(this).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                setBackgroundResource(R.drawable.bg_card_neutral)
-                setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (8 * dp).toInt() }
-            }
-            row.addView(TextView(this).apply {
-                text = label
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.osmo_muted))
-                textSize = 13f
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            row.addView(TextView(this).apply {
-                text = value
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.osmo_ink))
-                textSize = 13f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-            })
-            box.addView(row)
-        }
-        val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("1.6.1-rc2")
-        infoRow(getString(R.string.about_version_label), ver ?: "1.6.1-rc2")
-        infoRow(getString(R.string.about_network_label), getString(R.string.about_network_value))
-        box.addView(MaterialButton(this).apply {
-            text = getString(android.R.string.ok)
-            isAllCaps = false
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.osmo_on_accent))
-            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.osmo_accent))
-            cornerRadius = (6 * dp).toInt()
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT, (48 * dp).toInt()
-            ).apply { topMargin = (6 * dp).toInt() }
-            setOnClickListener { dlg.dismiss() }
-        })
-        dlg.setContentView(box)
-        dlg.show()
-    }
-
-    // ---- Choose Mode (Screen 2) ---------------------------------------------
-
-    private fun openDeviceHub(r: CamRow, animate: Boolean = true) {
-        selectedHubRow = r
-        hubFooterModel.text = r.model.name
-        hubFooterSsid.text = r.name ?: r.mac
-        btnHubOverflow.visibility = if (r.saved) View.VISIBLE else View.GONE
-
-        val online = r.inRange
-        hubOfflineNote.visibility = if (online) View.GONE else View.VISIBLE
-        if (!online) hubOfflineNote.text = getString(R.string.mode_offline_note, r.model.name)
-
-        hubBrowseCard.isEnabled = online
-        hubBrowseCard.alpha = if (online) 1f else 0.45f
-        hubGpsCard.visibility = if (r.model.gpsSync) View.VISIBLE else View.GONE
-        hubGpsCard.isEnabled = online
-        hubGpsCard.alpha = if (online) 1f else 0.45f
-        hubRtmpCard.visibility = if (r.model.livestream) View.VISIBLE else View.GONE
-        hubRtmpCard.isEnabled = online
-        hubRtmpCard.alpha = if (online) 1f else 0.45f
-
-        deviceHubGroup.animate().cancel()
-        if (animate || deviceHubGroup.visibility != View.VISIBLE) {
-            deviceHubGroup.alpha = 0f
-            deviceHubGroup.visibility = View.VISIBLE
-            deviceHubGroup.animate().alpha(1f).setDuration(180L).start()
-        } else {
-            deviceHubGroup.alpha = 1f
-        }
-        renderLock()
-    }
-
-    private fun closeDeviceHub() {
-        if (connecting || offloadMode) {
-            dismissConnectionSheet()
-            teardownOffload()
-            startCameraScan(select = true)
-        }
-        deviceHubGroup.animate().cancel()
-        deviceHubGroup.animate().alpha(0f).setDuration(150L).withEndAction {
-            deviceHubGroup.visibility = View.GONE
-            deviceHubGroup.alpha = 1f
-            selectedHubRow = null
-        }.start()
-    }
-
-    private fun showConnectionSheet(modelName: String, ssid: String) {
-        dismissConnectionSheet()
-        val view = layoutInflater.inflate(R.layout.sheet_connecting, null)
-        view.findViewById<TextView>(R.id.connSheetTitle).text = "Connecting to $modelName"
-        view.findViewById<TextView>(R.id.connSheetSub).text = "$ssid · Keep phone & camera close together"
-        view.findViewById<TextView>(R.id.connDesc1).text = "Pairing with $ssid"
-        val dlg = com.google.android.material.bottomsheet.BottomSheetDialog(this)
-        dlg.setContentView(view)
-        dlg.setCancelable(true)
-        view.findViewById<View>(R.id.btnConnCancel).setOnClickListener {
-            dlg.cancel()
-        }
-        dlg.setOnCancelListener {
-            connSheet = null
-            connSheetView = null
-            if (connecting || offloadMode) {
-                teardownOffload()
-                toast("Connection cancelled")
-                if (gridGroup.visibility != View.VISIBLE) startCameraScan(select = true)
-            }
-        }
-        connSheet = dlg
-        connSheetView = view
-        dlg.show()
-        updateConnectionSheetSteps(3)
-    }
-
-    private fun dismissConnectionSheet() {
-        val dlg = connSheet ?: return
-        connSheet = null
-        connSheetView = null
-        dlg.setOnCancelListener(null)
-        runCatching { dlg.dismiss() }
-    }
-
-    private fun updateConnectionSheetSteps(pct: Int) {
-        val v = connSheetView ?: return
-        val activeIdx = when {
-            pct < 28 -> 0
-            pct < 35 -> 1
-            pct < 60 -> 2
-            else -> 3
-        }
-        val stepIds = intArrayOf(R.id.connStep1, R.id.connStep2, R.id.connStep3, R.id.connStep4)
-        val circleIds = intArrayOf(R.id.connCircle1, R.id.connCircle2, R.id.connCircle3, R.id.connCircle4)
-        val onAccent = ContextCompat.getColor(this, R.color.osmo_on_accent)
-        val ink = ContextCompat.getColor(this, R.color.osmo_ink)
-        for (i in 0..3) {
-            val row = v.findViewById<View>(stepIds[i])
-            val circle = v.findViewById<TextView>(circleIds[i])
-            when {
-                i < activeIdx -> {
-                    row.alpha = 1f
-                    row.setBackgroundResource(R.drawable.bg_card_ready)
-                    circle.setBackgroundResource(R.drawable.bg_step_done)
-                    circle.text = "✓"
-                    circle.setTextColor(onAccent)
+        overflowPopup = ChooseDeviceDialogs.showOverflowMenu(
+            activity = this,
+            anchor = anchor,
+            onToggleLogs = { next ->
+                if (next) {
+                    startFileLogging()
+                    toast("Diagnostic logging on")
+                } else {
+                    val saved = FileLog.currentFile()
+                    stopFileLogging()
+                    if (saved != null && saved.exists() && saved.length() > 0) offerToShareLogs(saved)
                 }
-                i == activeIdx -> {
-                    row.alpha = 1f
-                    row.setBackgroundResource(R.drawable.bg_lock_gps)
-                    circle.setBackgroundResource(R.drawable.bg_step_active)
-                    circle.text = "${i + 1}"
-                    circle.setTextColor(onAccent)
-                }
-                else -> {
-                    row.alpha = 0.55f
-                    row.setBackgroundResource(R.drawable.bg_card_neutral)
-                    circle.setBackgroundResource(R.drawable.bg_step_pending)
-                    circle.text = "${i + 1}"
-                    circle.setTextColor(ink)
-                }
-            }
-        }
+            },
+            onAbout = { ChooseDeviceDialogs.showAboutSheet(this) },
+        )
     }
 
-    private fun showDeviceHubMenu(anchor: View) {
-        val r = selectedHubRow ?: return
-        if (!r.saved) return
-        val pm = androidx.appcompat.widget.PopupMenu(this, anchor)
-        pm.menu.add(0, 1, 0, getString(R.string.forget_camera))
-        pm.setOnMenuItemClickListener {
-            onCamRowDelete(r)
-            true
-        }
-        pm.show()
-    }
+    // ---- Connection Bottom Sheet --------------------------------------------
+
+    private fun showConnectionSheet(modelName: String, ssid: String) = connSheetController.show(modelName, ssid)
+
+    private fun dismissConnectionSheet() = connSheetController.dismiss()
+
+    private fun updateConnectionSheetSteps(pct: Int) = connSheetController.updateSteps(pct)
 
     private fun selfTestDuml() {
         try {
@@ -1097,15 +884,6 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
     // MAC of a camera launched from a launcher App Shortcut: connect the moment it advertises, no tap
     // (see CameraShortcuts / onHit). Cleared once consumed.
     private var autoPickMac: String? = null
-
-    private fun refreshOpenHubIfMatching() {
-        val cur = selectedHubRow ?: return
-        if (deviceHubGroup.visibility != View.VISIBLE) return
-        val updated = camRows.firstOrNull { it.mac == cur.mac } ?: return
-        if (updated.inRange != cur.inRange || updated.device !== cur.device || updated.signalLevel != cur.signalLevel) {
-            openDeviceHub(updated, animate = false)
-        }
-    }
 
     private fun startCameraScan(select: Boolean, pick: String? = null) {
         val adapter = btAdapter ?: run { logLine("No Bluetooth adapter."); toast(getString(R.string.no_bluetooth)); return }
@@ -1277,7 +1055,6 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         getSharedPreferences("osmosis", MODE_PRIVATE).edit().remove("pass_${r.mac}").apply()
         logLine("Forgot ${r.name ?: r.mac}")
         CameraShortcuts.refresh(this)
-        closeDeviceHub()
         rebuildCameraList()
     }
 
@@ -1553,28 +1330,51 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         androidx.transition.TransitionManager.endTransitions(selectorGroup as android.view.ViewGroup)
         connectBar.visibility = View.GONE
         dismissConnectionSheet()
-        deviceHubGroup.visibility = View.GONE
         showTab(activeTab)
 
         if (gridGroup.visibility != View.VISIBLE) {
+            val ease = androidx.interpolator.view.animation.FastOutSlowInInterpolator()
+            val shift = 24f * resources.displayMetrics.density
             gridGroup.alpha = 0f
+            gridGroup.translationX = shift
             gridGroup.visibility = View.VISIBLE
             gridGroup.animate()
                 .alpha(1f)
-                .setDuration(180L)
+                .translationX(0f)
+                .setDuration(220L)
+                .setInterpolator(ease)
                 .withEndAction {
                     selectorGroup.visibility = View.GONE
                     selectorGroup.alpha = 1f
+                    selectorGroup.translationX = 0f
                 }
                 .start()
         } else {
             selectorGroup.visibility = View.GONE
             gridGroup.alpha = 1f
+            gridGroup.translationX = 0f
         }
         updateKeepScreenOn()
     }
 
-    private fun switchToSelector() {
+    private fun switchToSelector(force: Boolean = false) {
+        if (!force && downloadRunning) {
+            AlertDialog.Builder(this)
+                .setTitle("Stop active download?")
+                .setMessage("Disconnecting from the camera will cancel your active download. Finished files stay saved on your phone.")
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton("Disconnect") { _, _ ->
+                    cancelDownloadRequested = true
+                    dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
+                    switchToSelector(force = true)
+                }
+                .show()
+            return
+        }
+        if (downloadRunning || dev.konraditurbe.osmosis.net.DownloadBridge.running) {
+            cancelDownloadRequested = true
+            dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
+        }
         // Returning to the overview must fully release the current camera — GATT, datalink, WiFi binding,
         // AND the 1 Hz BLE keepalive. Leaving the old GATT connected (+ keepalive pinging it) kept the
         // camera from re-advertising ("not available" on rescan) and wedged the next camera's connect on
@@ -1585,19 +1385,26 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         androidx.transition.TransitionManager.endTransitions(findViewById(R.id.mainRoot))
 
         if (selectorGroup.visibility != View.VISIBLE) {
+            val ease = androidx.interpolator.view.animation.FastOutSlowInInterpolator()
+            val shift = 24f * resources.displayMetrics.density
             selectorGroup.alpha = 1f
+            selectorGroup.translationX = 0f
             selectorGroup.visibility = View.VISIBLE
             gridGroup.animate()
                 .alpha(0f)
-                .setDuration(160L)
+                .translationX(shift)
+                .setDuration(190L)
+                .setInterpolator(ease)
                 .withEndAction {
                     gridGroup.visibility = View.GONE
                     gridGroup.alpha = 1f
+                    gridGroup.translationX = 0f
                 }
                 .start()
         } else {
             gridGroup.visibility = View.GONE
             selectorGroup.alpha = 1f
+            selectorGroup.translationX = 0f
         }
         updateKeepScreenOn()
         startCameraScan(select = true)
@@ -2456,9 +2263,15 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
 
         // Queue tab controls
         findViewById<View>(R.id.btnQueueBrowse).setOnClickListener { showTab(HomeTab.GALLERY) }
-        btnQueueClear.setOnClickListener { adapter?.clearQueue() }
+        btnQueueClear.setOnClickListener {
+            dlCompletedRows.clear()
+            dlCompletedKeys.clear()
+            adapter?.clearQueue()
+            updateQueueAndSelectionUi()
+        }
         btnQueueCancel.setOnClickListener {
             cancelDownloadRequested = true
+            dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
             toast("Cancelling download…")
         }
         findViewById<View>(R.id.btnQueueDownloadAll).setOnClickListener { onDownloadClicked() }
@@ -2481,6 +2294,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton("Switch") { _, _ ->
                     cancelDownloadRequested = true
+                    dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
                     onCamRowGps(CamRow(mac, offloadSsid, currentModel, true, true, discovered[mac]?.device))
                 }
                 .show()
@@ -2540,11 +2354,46 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
     }
 
     private fun showTab(tab: HomeTab) {
+        val prevTab = activeTab
         activeTab = tab
         if (tab != HomeTab.GALLERY) adapter?.exitSelectMode()
-        tabGalleryPage.visibility = if (tab == HomeTab.GALLERY) View.VISIBLE else View.GONE
-        tabQueuePage.visibility = if (tab == HomeTab.QUEUE) View.VISIBLE else View.GONE
-        tabInfoPage.visibility = if (tab == HomeTab.INFO) View.VISIBLE else View.GONE
+
+        val pages = listOf(
+            HomeTab.GALLERY to tabGalleryPage,
+            HomeTab.QUEUE to tabQueuePage,
+            HomeTab.INFO to tabInfoPage
+        )
+        val dir = when {
+            tab.ordinal > prevTab.ordinal -> 1f
+            tab.ordinal < prevTab.ordinal -> -1f
+            else -> 0f
+        }
+        val shift = 12f * resources.displayMetrics.density
+        val ease = androidx.interpolator.view.animation.FastOutSlowInInterpolator()
+
+        for ((t, page) in pages) {
+            page.animate().cancel()
+            if (t == tab) {
+                if (page.visibility != View.VISIBLE || dir != 0f) {
+                    page.alpha = 0f
+                    page.translationX = dir * shift
+                    page.visibility = View.VISIBLE
+                    page.animate()
+                        .alpha(1f)
+                        .translationX(0f)
+                        .setDuration(170L)
+                        .setInterpolator(ease)
+                        .start()
+                } else {
+                    page.alpha = 1f
+                    page.translationX = 0f
+                }
+            } else {
+                page.visibility = View.GONE
+                page.alpha = 1f
+                page.translationX = 0f
+            }
+        }
 
         val accent = ContextCompat.getColor(this, R.color.osmo_accent)
         val muted = ContextCompat.getColor(this, R.color.osmo_muted)
@@ -2642,32 +2491,32 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
 
         // Queue tab chrome
         val qEntries = ad?.selectedEntriesWithKeys().orEmpty()
-        val hasQ = qEntries.isNotEmpty()
+        val pendingKeys = qEntries.map { it.first }.toSet()
+        val pendingRows = qEntries.map { (key, file, trim) ->
+            val sz = if (trim != null && file.durationSec > 0) {
+                (file.sizeBytes * trim.durationMs / (file.durationSec * 1000L)).coerceAtLeast(1L)
+            } else file.sizeBytes.coerceAtLeast(0L)
+            QueueRow(key, file, trim, sz, dlProgressMap[key] ?: 0, done = false)
+        }
+        val completedRows = dlCompletedRows.filter { it.key !in pendingKeys }
+        val rows = pendingRows + completedRows
+        val hasQ = rows.isNotEmpty()
+        val hasPending = pendingRows.isNotEmpty()
         queueEmptyWrap.visibility = if (hasQ) View.GONE else View.VISIBLE
         queueListRv.visibility = if (hasQ) View.VISIBLE else View.GONE
         btnQueueCancel.visibility = if (downloadRunning) View.VISIBLE else View.GONE
         btnQueueClear.visibility = if (!downloadRunning && hasQ) View.VISIBLE else View.GONE
         qTotalCard.visibility = if (downloadRunning) View.VISIBLE else View.GONE
-        qFooter.visibility = if (!downloadRunning && hasQ) View.VISIBLE else View.GONE
+        qFooter.visibility = if (!downloadRunning && hasPending) View.VISIBLE else View.GONE
 
-        val rows = qEntries.map { (key, file, trim) ->
-            val sz = if (trim != null && file.durationSec > 0) {
-                (file.sizeBytes * trim.durationMs / (file.durationSec * 1000L)).coerceAtLeast(1L)
-            } else file.sizeBytes.coerceAtLeast(0L)
-            QueueRow(key, file, trim, sz, dlProgressMap[key] ?: 0)
-        }
         queueAdapter?.submit(rows, downloadRunning)
-        val totalBytes = rows.sumOf { it.sizeBytes }
-        qFooterCount.text = getString(R.string.queue_clip_count, rows.size)
+        val totalBytes = pendingRows.sumOf { it.sizeBytes }
+        qFooterCount.text = getString(R.string.queue_clip_count, pendingRows.size)
         qFooterTotal.text = getString(R.string.total_size_label, fmtBytes(totalBytes))
         applyQuickChipsVisual()
     }
 
-    private fun fmtEta(sec: Long): String = when {
-        sec < 60 -> "${sec}s"
-        sec < 3600 -> "${sec / 60}m ${sec % 60}s".replace(" 0s", "")
-        else -> "${sec / 3600}h ${(sec % 3600) / 60}m"
-    }
+    private fun fmtEta(sec: Long): String = FormatUtils.fmtEta(sec)
 
     private fun showGalleryMenu(anchor: View) {
         val ad = adapter ?: return
@@ -3035,7 +2884,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             connectBar.visibility = View.GONE
             when {
                 pct <= 0 || pct >= 100 -> dismissConnectionSheet()
-                else -> if (connSheetView != null) updateConnectionSheetSteps(pct)
+                else -> if (connSheetController.isShowing) updateConnectionSheetSteps(pct)
             }
             updateKeepScreenOn()
         }
@@ -3067,6 +2916,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         val startIndex = ad.visibleIndexOf(f.path)
         previewLauncher.launch(MediaPreviewActivity.intent(
             this, "192.168.2.1", f, startIndex, ad.isQueuedPath(f.path), ad.trimForPath(f.path), group))
+        @Suppress("DEPRECATION")
+        overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
     }
 
     /**
@@ -3291,9 +3142,16 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                     // Only mark the grid cell downloaded when the FULL original file landed
                     // (never for a trimmed slice or a non-lead burst frame).
                     val isFullOriginal = job != null && job.trim == null && job.file.path == key
+                    val sz = if (job != null && job.trim != null && job.file.durationSec > 0) {
+                        (job.file.sizeBytes * job.trim.durationMs / (job.file.durationSec * 1000L)).coerceAtLeast(1L)
+                    } else (job?.file?.sizeBytes ?: 0L).coerceAtLeast(0L)
                     main.post {
                         dlBatchSaved = savedCount
                         dlProgressMap.remove(key)
+                        if (job != null && dlCompletedKeys.add(key)) {
+                            dlCompletedRows.add(QueueRow(key, job.file, job.trim, sz, 100, done = true))
+                        }
+                        queueAdapter?.markDone(key)
                         if (isFullOriginal) adapter?.markDownloaded(key)
                     }
                 }
@@ -3302,6 +3160,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             override fun onStart(totalFiles: Int, tb: Long) {
                 totalBytes = tb; count = totalFiles; dlBatchTotalBytes = tb; dlBatchSaved = 0; dlLastOverallPct = 0
                 main.post {
+                    dlCompletedRows.clear()
+                    dlCompletedKeys.clear()
                     updateQueueAndSelectionUi()
                     qTotalLabel.text = getString(R.string.total_progress_pct, 0)
                     qTotalBar.progress = 0
@@ -3364,15 +3224,24 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             }
 
             override fun onComplete(saved: Int, skipped: Int, failed: Int) {
-                val wasCancelled = cancelDownloadRequested
+                val wasCancelled = cancelDownloadRequested || dev.konraditurbe.osmosis.net.DownloadBridge.cancelRequested.get()
+                val elapsedSec = ((System.currentTimeMillis() - startedMs) / 1000L).coerceAtLeast(1L)
                 main.post {
+                    val doneBytes = dlCompletedRows.sumOf { it.sizeBytes }.takeIf { it > 0L } ?: totalBytes
                     adapter?.dequeuePaths(doneKeys.toList())
                     adapter?.clearAllDownloadProgress()
                     dlProgressMap.clear()
                     dlActiveKey = null
                     dlLastOverallPct = 0
-                    toast(if (wasCancelled) "Download cancelled ($saved saved)" else getString(R.string.download_done, saved, skipped, failed))
                     updateQueueAndSelectionUi()
+                    if (!wasCancelled && saved > 0 && !isFinishing && !isDestroyed) {
+                        showDownloadSummarySheet(saved, doneBytes, elapsedSec)
+                    } else {
+                        dlCompletedRows.clear()
+                        dlCompletedKeys.clear()
+                        updateQueueAndSelectionUi()
+                        toast(if (wasCancelled) "Download cancelled ($saved saved)" else getString(R.string.download_done, saved, skipped, failed))
+                    }
                 }
                 logLine(if (wasCancelled) "CANCELLED: $saved saved, $skipped skipped" else "DONE: $saved saved, $skipped skipped, $failed failed")
             }
@@ -3380,11 +3249,14 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         downloadRunning = true
         updateKeepScreenOn()
         updateQueueAndSelectionUi()
-        Thread {
-            try {
-                MediaDownloader(this, http, ::logLine).run(jobs, listener) { cancelDownloadRequested }
-            } finally {
-                val autoNext = dlPendingAutoStart && !cancelDownloadRequested
+        dev.konraditurbe.osmosis.net.DownloadService.start(
+            ctx = this,
+            http = http,
+            jobs = jobs,
+            listener = listener,
+            log = ::logLine,
+            onFinished = {
+                val autoNext = dlPendingAutoStart && !cancelDownloadRequested && !dev.konraditurbe.osmosis.net.DownloadBridge.cancelRequested.get()
                 dlPendingAutoStart = false
                 main.post {
                     downloadRunning = false
@@ -3397,16 +3269,19 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                         maybeResumeAfterRejoin()
                     }
                 }
-            }
-        }.start()
+            },
+        )
     }
 
-    private fun fmtBytes(b: Long): String = when {
-        b >= 1_000_000_000 -> getString(R.string.fmt_bytes_gb, b / 1e9)
-        b >= 1_000_000 -> getString(R.string.fmt_bytes_mb, b / 1e6)
-        b >= 1_000 -> getString(R.string.fmt_bytes_kb, b / 1e3)
-        else -> getString(R.string.fmt_bytes_b, b)
+    private fun showDownloadSummarySheet(savedCount: Int, totalBytes: Long, elapsedSec: Long) {
+        DownloadSummarySheet.show(this, savedCount, totalBytes, elapsedSec) {
+            dlCompletedRows.clear()
+            dlCompletedKeys.clear()
+            updateQueueAndSelectionUi()
+        }
     }
+
+    private fun fmtBytes(b: Long): String = FormatUtils.fmtBytes(this, b)
 
     // ---- OsmoScanner.Listener ----------------------------------------------
 
@@ -3432,7 +3307,6 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             }
             main.post {
                 rebuildCameraList()
-                refreshOpenHubIfMatching()
             }
             if (isNew && !connecting && addr.equals(autoPickMac, ignoreCase = true)) {
                 autoPickMac = null

@@ -50,6 +50,9 @@ const state = {
   dlBatchDoneMb: 0,
   lastDlSpeed: 30, // MB/s fallback before first completed download
   dlProgress: new Map(), // id -> 0..100 for items in the active download batch
+  dlCompleted: [], // [{ item, sizeMb }] finished items kept visible with green bars + ticks
+  dlSummaryOpen: false,
+  dlBatchStartMs: 0,
   dlActiveId: null,
   dlBatchSaved: 0,
   dlTimer: null,
@@ -707,6 +710,11 @@ function openSheet(html) {
 function closeSheet() {
   clearInterval(state.connTimer);
   $('#sheetBackdrop').classList.remove('open');
+  if (state.dlSummaryOpen) {
+    state.dlSummaryOpen = false;
+    state.dlCompleted = [];
+    if (state.screen === 'gallery') renderGallery();
+  }
 }
 $('#sheetBackdrop').addEventListener('click', (e) => { if (e.target.id === 'sheetBackdrop') closeSheet(); });
 
@@ -1168,6 +1176,23 @@ function updateDownloadVisuals() {
   }
 }
 
+function openDownloadSummarySheet(count, totalMb, elapsedSec) {
+  state.dlSummaryOpen = true;
+  openSheet(`
+    <div class="confirm-icon-circle success">${ic.check()}</div>
+    <div class="sheet-title">All files downloaded</div>
+    <div class="sheet-sub">Saved to <strong>DCIM/DJI Mate</strong> on your phone.</div>
+    <div class="info-table">
+      <div class="info-row"><span>Files downloaded</span><strong>${count}</strong></div>
+      <div class="info-row"><span>Total size</span><strong>${fmtSize(totalMb)}</strong></div>
+      <div class="info-row"><span>Time taken</span><strong>${fmtEta(elapsedSec)}</strong></div>
+    </div>
+    <button class="btn-primary" style="width:100%;margin-top:4px" id="btnCloseDlSummary" type="button">Done</button>
+  `);
+  const doneBtn = $('#btnCloseDlSummary');
+  if (doneBtn) doneBtn.onclick = closeSheet;
+}
+
 function startBackgroundDownload() {
   let addedMb = 0;
   state.selected.forEach((_, id) => {
@@ -1184,8 +1209,10 @@ function startBackgroundDownload() {
   if (state.selected.size === 0) return;
 
   state.downloading = true;
+  state.dlCompleted = [];
   state.dlBatchSaved = 0;
   state.dlBatchDoneMb = 0;
+  state.dlBatchStartMs = Date.now();
   state.dlBatchTotalMb = selectedSizeMb([...state.selected.keys()]);
   state.dlSpeed = Math.max(24, Math.round(state.lastDlSpeed));
   state.dlActiveId = [...state.selected.keys()][0];
@@ -1199,6 +1226,8 @@ function startBackgroundDownload() {
       if (!next) {
         clearInterval(state.dlTimer);
         const saved = state.dlBatchSaved;
+        const totalSavedMb = state.dlBatchTotalMb;
+        const elapsedSec = Math.max(1, Math.round((Date.now() - state.dlBatchStartMs) / 1000));
         state.downloading = false;
         state.dlActiveId = null;
         state.dlPct = 0;
@@ -1207,7 +1236,7 @@ function startBackgroundDownload() {
         state.dlProgress.clear();
         saveProtoState();
         renderGallery();
-        if (saved > 0) toast(`Saved ${saved} clip(s) to Gallery!`);
+        if (saved > 0) openDownloadSummarySheet(saved, totalSavedMb, elapsedSec);
         return;
       }
       state.dlActiveId = next;
@@ -1223,7 +1252,12 @@ function startBackgroundDownload() {
     state.dlPct = batchProgressStats().pct;
 
     if (nextPct >= 100) {
-      if (item) item.downloaded = true;
+      if (item) {
+        item.downloaded = true;
+        if (!state.dlCompleted.some((c) => c.item.id === item.id)) {
+          state.dlCompleted.push({ item, sizeMb: jobMb });
+        }
+      }
       state.dlBatchDoneMb += jobMb;
       state.dlProgress.delete(state.dlActiveId);
       state.selected.delete(state.dlActiveId);
@@ -1234,6 +1268,8 @@ function startBackgroundDownload() {
       if (!nextId) {
         clearInterval(state.dlTimer);
         const saved = state.dlBatchSaved;
+        const totalSavedMb = state.dlBatchTotalMb;
+        const elapsedSec = Math.max(1, Math.round((Date.now() - state.dlBatchStartMs) / 1000));
         state.downloading = false;
         state.dlPct = 0;
         state.dlBatchDoneMb = 0;
@@ -1241,7 +1277,7 @@ function startBackgroundDownload() {
         state.dlProgress.clear();
         saveProtoState();
         renderGallery();
-        toast(`Saved ${saved} clip(s) to Gallery!`);
+        openDownloadSummarySheet(saved, totalSavedMb, elapsedSec);
       } else {
         renderGallery();
       }
@@ -1423,18 +1459,24 @@ function renderQueueTabContent() {
   const entries = [...state.selected.entries()].map(([id, trim]) => ({
     item: state.media.find((m) => m.id === id),
     trim,
+    done: false,
   })).filter((e) => e.item);
+  const completedRows = (state.dlCompleted || []).filter((c) => c.item && !state.selected.has(c.item.id)).map((c) => ({
+    item: c.item,
+    sizeMb: c.sizeMb,
+    done: true,
+  }));
+  const allRows = [...entries, ...completedRows];
   const totalMb = entries.reduce((sum, e) => sum + (e.trim ? Math.round(e.item.sizeMb * ((e.trim.end - e.trim.start) / 100)) : e.item.sizeMb), 0);
-  const remainingSec = state.dlSpeed > 0 ? Math.max(0, Math.round((totalMb * (1 - state.dlPct / 100)) / state.dlSpeed)) : 0;
 
   return `
     <div class="topbar">
       <div class="topbar-title">Queue</div>
       ${state.downloading
         ? `<button class="q-cancel-top" id="btnCancelDl" type="button">${ic.x('icon-xs')} Cancel</button>`
-        : entries.length ? `<button class="q-clear-btn" id="btnClearQueue" type="button">Clear all</button>` : ''}
+        : allRows.length ? `<button class="q-clear-btn" id="btnClearQueue" type="button">Clear all</button>` : ''}
     </div>
-    ${entries.length === 0 ? `
+    ${allRows.length === 0 ? `
       <div class="empty-state" style="padding-bottom:24px">
         <div class="empty-icon">${ic.download('icon-lg')}</div>
         <h3>Queue is empty</h3>
@@ -1454,28 +1496,32 @@ function renderQueueTabContent() {
           `;
         })() : ''}
         <div class="queue-list" style="margin-bottom:0">
-          ${entries.map((e) => {
-            const sizeMb = e.trim ? Math.round(e.item.sizeMb * ((e.trim.end - e.trim.start) / 100)) : e.item.sizeMb;
-            const itemPct = state.dlProgress.has(e.item.id) ? Math.round(state.dlProgress.get(e.item.id)) : 0;
+          ${allRows.map((e) => {
+            const isDone = !!e.done;
+            const sizeMb = isDone ? e.sizeMb : (e.trim ? Math.round(e.item.sizeMb * ((e.trim.end - e.trim.start) / 100)) : e.item.sizeMb);
+            const itemPct = isDone ? 100 : (state.dlProgress.has(e.item.id) ? Math.round(state.dlProgress.get(e.item.id)) : 0);
             return `
               <div class="queue-item">
-                <div class="queue-thumb">${e.item.art}</div>
+                <div class="queue-thumb">
+                  ${e.item.art}
+                  ${isDone ? `<span class="tile-badge saved" title="Saved on phone">${ic.check('icon-xs')}</span>` : ''}
+                </div>
                 <div class="queue-meta">
                   <div class="queue-top-row">
                     <strong>${e.item.name}</strong>
                     <span class="queue-size">${fmtSize(sizeMb)}</span>
                   </div>
                   <div class="queue-bar-track">
-                    <div class="queue-bar-fill" data-q-bar="${e.item.id}" style="width:${itemPct}%"></div>
+                    <div class="queue-bar-fill${isDone ? ' done' : ''}" data-q-bar="${e.item.id}" style="width:${itemPct}%"></div>
                   </div>
                 </div>
-                ${!state.downloading ? `<button class="icon-btn" data-rm="${e.item.id}" aria-label="Remove">${ic.x('icon-sm')}</button>` : ''}
+                ${(!state.downloading && !isDone) ? `<button class="icon-btn" data-rm="${e.item.id}" aria-label="Remove">${ic.x('icon-sm')}</button>` : ''}
               </div>
             `;
           }).join('')}
         </div>
       </div>
-      ${!state.downloading ? `
+      ${(!state.downloading && entries.length > 0) ? `
         <div class="q-footer">
           <div class="q-summary-row"><span>${entries.length} clip(s)</span><strong>Total: ${fmtSize(totalMb)}</strong></div>
           <button class="btn-primary" id="btnStartDl" type="button">${ic.download('icon-sm')} Download All</button>
@@ -1986,7 +2032,7 @@ function renderGallery() {
   const btnGoGallery = $('#btnGoGallery');
   if (btnGoGallery) btnGoGallery.onclick = () => { state.activeTab = 'gallery'; saveProtoState(); renderGallery(); };
   const btnClearQueue = $('#btnClearQueue');
-  if (btnClearQueue) btnClearQueue.onclick = () => { state.selected.clear(); renderGallery(); toast('Queue cleared'); };
+  if (btnClearQueue) btnClearQueue.onclick = () => { state.selected.clear(); state.dlCompleted = []; renderGallery(); toast('Queue cleared'); };
   document.querySelectorAll('[data-rm]').forEach((btn) => {
     btn.onclick = () => {
       state.selected.delete(btn.dataset.rm);

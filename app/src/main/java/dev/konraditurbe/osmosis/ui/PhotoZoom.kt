@@ -29,6 +29,7 @@ class PhotoZoom(private val view: ImageView) {
     private var zoom = 1f
     private var panX = 0f
     private var panY = 0f
+    private var zoomAnim: android.animation.ValueAnimator? = null
 
     /** True once magnified — the activity checks this before treating a drag as prev/next navigation. */
     val isZoomed: Boolean get() = zoom > 1.001f
@@ -49,14 +50,33 @@ class PhotoZoom(private val view: ImageView) {
 
     /** Back to fit. Called whenever a different photo is shown, so zoom never leaks between items. */
     fun reset() {
+        zoomAnim?.cancel(); zoomAnim = null
         zoom = 1f; panX = 0f; panY = 0f; panning = false
         view.scaleType = ImageView.ScaleType.FIT_CENTER
         view.imageMatrix = android.graphics.Matrix()
     }
 
-    /** Double-tap: jump to [DOUBLE_TAP] about the tapped point, or back to fit if already zoomed. */
+    /** Double-tap: smoothly animate to [DOUBLE_TAP] about the tapped point, or back to fit if zoomed. */
     fun toggle(focusX: Float, focusY: Float) {
-        if (isZoomed) reset() else setZoom(DOUBLE_TAP, focusX, focusY)
+        zoomAnim?.cancel()
+        val start = zoom
+        val target = if (isZoomed) MIN else DOUBLE_TAP
+        val anim = android.animation.ValueAnimator.ofFloat(start, target).apply {
+            duration = 200L
+            interpolator = androidx.interpolator.view.animation.FastOutSlowInInterpolator()
+            addUpdateListener { va ->
+                val v = va.animatedValue as Float
+                if (v <= 1.001f && target == MIN) {
+                    zoom = 1f; panX = 0f; panY = 0f
+                    view.scaleType = ImageView.ScaleType.FIT_CENTER
+                    view.imageMatrix = android.graphics.Matrix()
+                } else {
+                    setZoom(v, focusX, focusY)
+                }
+            }
+        }
+        zoomAnim = anim
+        anim.start()
     }
 
     /**
@@ -65,6 +85,7 @@ class PhotoZoom(private val view: ImageView) {
      * gesture untouched.
      */
     fun onTouch(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) zoomAnim?.cancel()
         scaleDetector.onTouchEvent(ev)
         if (scaleDetector.isInProgress) { panning = false; return true }
         if (!isZoomed) return false

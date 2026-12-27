@@ -3,6 +3,8 @@
     <!-- DJI Mate dark-first palette: Cinema Slate + Action Amber (Option A).
          Layered charcoal avoids OLED smearing; off-white ink prevents halation. -->
     <color name="osmo_bg">#0E1013</color>
+    <color name="osmo_bar_bg">#12151A</color>
+    <color name="osmo_bar_divider">#222730</color>
     <color name="osmo_surface">#171A1F</color>
     <color name="osmo_surface_dim">#21262D</color>
     <color name="osmo_ink">#F2F4F7</color>

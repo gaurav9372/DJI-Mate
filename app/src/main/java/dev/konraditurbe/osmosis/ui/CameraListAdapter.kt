@@ -34,10 +34,11 @@ sealed class CamListItem {
 /**
  * Grouped Flush-Slab list for **Choose Device** (`New Devices` / `Previously Connected`).
  * Cards stay monochrome (white icon when in range, muted when offline) with 4-level vertical BLE
- * signal bars and a crisp chevron — tapping any card opens **Choose Mode**.
+ * signal bars and a crisp chevron — tapping an online card connects straight to **Gallery**.
  */
 class CameraListAdapter(
     private val onTap: (CamRow) -> Unit,
+    private val onLongPress: (CamRow) -> Unit = {},
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private class HeaderHolder(v: View) : RecyclerView.ViewHolder(v) {
@@ -111,6 +112,10 @@ class CameraListAdapter(
         } else {
             val h = RowHolder(inf.inflate(R.layout.item_camera, parent, false))
             h.card.setOnClickListener { h.row?.let(onTap) }
+            h.card.setOnLongClickListener {
+                val r = h.row ?: return@setOnLongClickListener false
+                if (r.saved) { onLongPress(r); true } else false
+            }
             h
         }
     }

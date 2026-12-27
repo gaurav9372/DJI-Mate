@@ -83,6 +83,9 @@ class MediaPreviewActivity : AppCompatActivity() {
     private lateinit var btnTrimToggle: ImageButton
     private lateinit var trimCard: View
     private lateinit var trimReadout: TextView
+    private lateinit var trimFilmstrip: LinearLayout
+    private lateinit var trimRangeSlider: com.google.android.material.slider.RangeSlider
+    private var syncingTrimSlider = false
     private var trimOpen = false
     private lateinit var trimRow: View
     private lateinit var controls: View
@@ -188,6 +191,10 @@ class MediaPreviewActivity : AppCompatActivity() {
         btnShare = findViewById(R.id.btnShare)
         btnEdit = findViewById(R.id.btnEdit)
         findViewById<View>(R.id.btnPreviewBack).setOnClickListener { finish() }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_right, R.anim.slide_out_left)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.slide_in_left, R.anim.slide_out_right)
+        }
         btnShare.setOnClickListener { sendSavedCopy(Intent.ACTION_SEND) }
         btnEdit.setOnClickListener { sendSavedCopy(Intent.ACTION_EDIT) }
         pvBtnDownload = findViewById(R.id.pvBtnDownload)
@@ -201,6 +208,8 @@ class MediaPreviewActivity : AppCompatActivity() {
         btnTrimToggle = findViewById(R.id.btnTrimToggle)
         trimCard = findViewById(R.id.trimCard)
         trimReadout = findViewById(R.id.trimReadout)
+        trimFilmstrip = findViewById(R.id.trimFilmstrip)
+        trimRangeSlider = findViewById(R.id.trimRangeSlider)
         trimRow = findViewById(R.id.trimRow)
         controls = findViewById(R.id.controls)
         seekBar = findViewById(R.id.seekBar)
@@ -509,7 +518,23 @@ class MediaPreviewActivity : AppCompatActivity() {
 
     private fun confirmPreviewDelete() {
         val f = currentCheckFile()
-        val phoneUri = savedUriCache[f.name] ?: dev.konraditurbe.osmosis.net.MediaDownloader.downloadedUri(this, f)
+        val cached = savedUriCache[f.name]
+        if (cached != null) {
+            showPreviewDeleteDialog(f, cached)
+            return
+        }
+        Thread {
+            val uri = dev.konraditurbe.osmosis.net.MediaDownloader.downloadedUri(this, f)
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                savedUriCache[f.name] = uri
+                downloadedCache[f.name] = uri != null
+                showPreviewDeleteDialog(f, uri)
+            }
+        }.start()
+    }
+
+    private fun showPreviewDeleteDialog(f: CameraFile, phoneUri: Uri?) {
         if (!f.deletable && phoneUri == null) {
             androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Cannot delete")
@@ -755,19 +780,87 @@ class MediaPreviewActivity : AppCompatActivity() {
             updateTrimUi()
             if (queued) commitQueue()
         }
+
+        var lastScrubMs = 0L
+        trimRangeSlider.addOnChangeListener { slider, value, fromUser ->
+            if (!fromUser || syncingTrimSlider) return@addOnChangeListener
+            val durMs = videoDurationMs()
+            if (durMs <= 0L) return@addOnChangeListener
+            val vals = slider.values
+            val s = ((vals.getOrNull(0) ?: 0f) / 1000f * durMs).toLong().coerceIn(0L, durMs)
+            val e = ((vals.getOrNull(1) ?: 1000f) / 1000f * durMs).toLong().coerceIn(s, durMs)
+            val active = slider.activeThumbIndex
+            val previewMs = when {
+                active == 1 -> e
+                active == 0 -> s
+                else -> (value / 1000f * durMs).toLong().coerceIn(0L, durMs)
+            }
+            trimStartMs = s
+            trimEndMs = if (e > s) e else -1L
+            lastScrubMs = previewMs
+            updateTrimUi(syncSlider = false, refreshStrip = false)
+            showScrubPreview(previewMs.toInt())
+        }
+        trimRangeSlider.addOnSliderTouchListener(object : com.google.android.material.slider.RangeSlider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: com.google.android.material.slider.RangeSlider) {
+                scrubbing = true
+            }
+            override fun onStopTrackingTouch(slider: com.google.android.material.slider.RangeSlider) {
+                scrubbing = false
+                hideScrubPreview()
+                seekToMs(lastScrubMs)
+                if (queued) commitQueue()
+            }
+        })
     }
 
-    private fun updateTrimUi() {
+    private fun refreshTrimFilmstrip() {
+        val durMs = videoDurationMs()
+        if (!file.isVideo || !trimOpen || durMs <= 0L) return
+        val count = 10
+        if (trimFilmstrip.childCount != count) {
+            trimFilmstrip.removeAllViews()
+            val bg = ContextCompat.getColor(this, R.color.osmo_surface)
+            for (i in 0 until count) {
+                val iv = ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(bg)
+                }
+                trimFilmstrip.addView(iv)
+            }
+        }
+        for (i in 0 until count) {
+            val tMs = if (count > 1) (durMs * i) / (count - 1) else 0L
+            val iv = trimFilmstrip.getChildAt(i) as? ImageView ?: continue
+            scrubFrames.nearest(tMs)?.let { iv.setImageBitmap(it) }
+        }
+    }
+
+    private fun updateTrimUi(syncSlider: Boolean = true, refreshStrip: Boolean = true) {
         trimCard.visibility = if (file.isVideo && trimOpen) View.VISIBLE else View.GONE
         val trimColor = ContextCompat.getColor(this, if (trimOpen) R.color.osmo_accent else R.color.osmo_ink)
         btnTrimToggle.imageTintList = android.content.res.ColorStateList.valueOf(trimColor)
         btnTrimToggle.setBackgroundResource(if (trimOpen) R.drawable.bg_tab_pill_active else R.drawable.card_ripple)
         btnMarkIn.text = if (trimStartMs >= 0) "[ ${mmss(trimStartMs)}" else "["
         btnMarkOut.text = if (trimEndMs >= 0) "] ${mmss(trimEndMs)}" else "]"
+        val durMs = videoDurationMs()
+        if (syncSlider && durMs > 0L) {
+            syncingTrimSlider = true
+            val v0 = if (trimStartMs >= 0L) (trimStartMs * 1000f / durMs).coerceIn(0f, 998f) else 0f
+            val v1 = if (trimEndMs > 0L) (trimEndMs * 1000f / durMs).coerceIn(v0 + 1f, 1000f) else 1000f
+            runCatching { trimRangeSlider.values = listOf(v0, v1) }
+            syncingTrimSlider = false
+        }
         trimReadout.text = if (hasTrim()) {
-            val durMs = trimEndMs - trimStartMs
-            "Slice: ${mmss(durMs)}"
-        } else "Set in & out points"
+            val sliceMs = trimEndMs - trimStartMs
+            val estBytes = if (durMs > 0L && file.sizeBytes > 0L) {
+                (file.sizeBytes * sliceMs / durMs).coerceAtLeast(1L)
+            } else 0L
+            if (estBytes > 0L) "Slice: ${mmss(sliceMs)} · ~${humanSize(estBytes)}"
+            else "Slice: ${mmss(sliceMs)}"
+        } else "Drag handles to trim"
+        if (refreshStrip && trimOpen && file.isVideo) refreshTrimFilmstrip()
         refreshQueueButton()
     }
 
@@ -912,6 +1005,7 @@ class MediaPreviewActivity : AppCompatActivity() {
                 // Only the frame for where the thumb *is* right now — anything else has been
                 // overtaken by the drag, and the grid arriving mid-playback isn't shown at all.
                 if (scrubbing && ms == seekBar.progress.toLong()) showScrubFrame(bmp)
+                if (trimOpen) refreshTrimFilmstrip()
             }
             scrubFrames.prefetch(durMs, SCRUB_GRID_CELLS)
         }, 600)
@@ -1121,6 +1215,14 @@ class MediaPreviewActivity : AppCompatActivity() {
         playerView.player = null
         scrubFrames.close()
         imageLoader.shutdown()
+    }
+
+    override fun finish() {
+        super.finish()
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
+        }
     }
 
     companion object {
