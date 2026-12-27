@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Full-bleed media player powered by Media3 ExoPlayer. Cinema Slate + Action Amber controls with
-  crisp Lucide vector icons (ISC License).
+  Full-bleed media player powered by Media3 ExoPlayer.
+  Matches UX_SPEC.md Screen 6: clean top bar (Back · title/meta · Edit · Share),
+  collapsible Trim panel toggled by scissors button, and unified 4-button bottom action bar
+  (Delete · Favorite · Download · Info) for both photos & videos.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -50,73 +52,100 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
-    <!-- Top overlay: filename · date taken · resolution·fps -->
-    <TextView
-        android:id="@+id/topInfo"
+    <!-- Clean Top Bar: Back · Clip title + single-line meta · Edit (if saved) · Share (gated) -->
+    <LinearLayout
+        android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
-        android:background="#D90E1013"
-        android:ellipsize="middle"
-        android:maxLines="2"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="12dp"
-        android:textColor="@color/osmo_ink"
-        android:textSize="13sp" />
-
-    <!-- Saved-copy actions (shown only when the file already exists in the gallery). -->
-    <LinearLayout
-        android:id="@+id/savedActions"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="58dp"
-        android:layout_marginEnd="10dp"
+        android:background="#E00E1013"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:visibility="gone">
+        android:paddingStart="6dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="10dp">
 
         <ImageButton
-            android:id="@+id/btnShare"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/overlay_chip_bg"
-            android:contentDescription="@string/action_share"
-            android:padding="11dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_lucide_share"
+            android:id="@+id/btnPreviewBack"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/card_ripple"
+            android:contentDescription="@string/back_to_cameras"
+            android:src="@drawable/ic_arrow_back"
             app:tint="@color/osmo_ink" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/pvTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/osmo_ink"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/topInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/osmo_muted"
+                android:textSize="11.5sp" />
+        </LinearLayout>
 
         <ImageButton
             android:id="@+id/btnEdit"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/overlay_chip_bg"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/card_ripple"
             android:contentDescription="@string/action_edit"
-            android:padding="11dp"
+            android:padding="10dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_lucide_edit"
+            android:visibility="gone"
+            app:tint="@color/osmo_ink" />
+
+        <ImageButton
+            android:id="@+id/btnShare"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/card_ripple"
+            android:contentDescription="@string/action_share"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_lucide_share"
             app:tint="@color/osmo_ink" />
     </LinearLayout>
 
-    <!-- Bottom overlay: playback + trim + queue -->
+    <!-- Bottom Stack: Video Controls + Burst Strip + Unified 4-Button Action Bar -->
     <LinearLayout
         android:id="@+id/controls"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="#D90E1013"
-        android:orientation="vertical"
-        android:paddingHorizontal="14dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="14dp">
+        android:orientation="vertical">
 
-        <!-- Video-only controls (scrubber + transport + trim); hidden for photos -->
+        <!-- Video-only controls (scrubber + collapsible Trim card + transport) -->
         <LinearLayout
             android:id="@+id/trimRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="#E60E1013"
             android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="8dp"
             android:visibility="gone">
 
             <!-- Scrubber row -->
@@ -130,7 +159,8 @@
                     android:id="@+id/txtCur"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:minWidth="44dp"
+                    android:fontFeatureSettings="tnum"
+                    android:minWidth="42dp"
                     android:text="0:00"
                     android:textColor="@color/osmo_ink"
                     android:textSize="12sp" />
@@ -148,35 +178,83 @@
                     android:id="@+id/txtTotal"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
                     android:gravity="end"
-                    android:minWidth="44dp"
+                    android:minWidth="42dp"
                     android:text="0:00"
                     android:textColor="@color/osmo_muted"
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- Transport + trim row -->
+            <!-- Collapsible Trim slice panel (hidden until user taps Scissors toggle) -->
+            <LinearLayout
+                android:id="@+id/trimCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_card_neutral"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/btnMarkIn"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="56dp"
+                    android:text="["
+                    android:textColor="@color/osmo_accent"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/trimReadout"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFeatureSettings="tnum"
+                    android:gravity="center"
+                    android:text="Set in &amp; out points"
+                    android:textColor="@color/osmo_muted"
+                    android:textSize="11.5sp" />
+
+                <Button
+                    android:id="@+id/btnMarkOut"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="56dp"
+                    android:text="]"
+                    android:textColor="@color/osmo_accent"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Transport row: Save Frame (left) · Prev / Play / Next (center) · Trim toggle (right) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="6dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <FrameLayout
                     android:id="@+id/captureBox"
-                    android:layout_width="52dp"
-                    android:layout_height="48dp">
+                    android:layout_width="44dp"
+                    android:layout_height="44dp">
 
                     <ImageButton
                         android:id="@+id/btnCapture"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:background="@drawable/card_ripple"
                         android:contentDescription="@string/cd_capture_frame"
-                        android:padding="12dp"
+                        android:padding="11dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/ic_camera"
+                        android:src="@drawable/ic_lucide_camera"
                         android:visibility="invisible"
                         app:tint="@color/osmo_ink" />
 
@@ -199,77 +277,63 @@
                     android:gravity="center"
                     android:orientation="horizontal">
 
-                    <Button
-                        android:id="@+id/btnMarkIn"
-                        style="?android:attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minWidth="56dp"
-                        android:text="["
-                        android:textColor="@color/osmo_accent"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
                     <ImageButton
                         android:id="@+id/btnRew"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginHorizontal="4dp"
-                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:layout_marginHorizontal="6dp"
+                        android:background="@drawable/card_ripple"
                         android:contentDescription="@string/cd_rewind"
-                        android:padding="12dp"
+                        android:padding="11dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_lucide_rewind"
                         app:tint="@color/osmo_ink" />
 
                     <ImageButton
                         android:id="@+id/btnPlay"
-                        android:layout_width="56dp"
-                        android:layout_height="48dp"
-                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:layout_width="50dp"
+                        android:layout_height="50dp"
+                        android:background="@drawable/bg_badge_circle_dark"
                         android:contentDescription="@string/cd_play_pause"
-                        android:padding="11dp"
+                        android:padding="13dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_lucide_pause"
                         app:tint="@color/osmo_ink" />
 
                     <ImageButton
                         android:id="@+id/btnFf"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginHorizontal="4dp"
-                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:layout_marginHorizontal="6dp"
+                        android:background="@drawable/card_ripple"
                         android:contentDescription="@string/cd_fast_forward"
-                        android:padding="12dp"
+                        android:padding="11dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_lucide_ff"
                         app:tint="@color/osmo_ink" />
-
-                    <Button
-                        android:id="@+id/btnMarkOut"
-                        style="?android:attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minWidth="56dp"
-                        android:text="]"
-                        android:textColor="@color/osmo_accent"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
                 </LinearLayout>
 
-                <Space
-                    android:layout_width="52dp"
-                    android:layout_height="48dp" />
+                <ImageButton
+                    android:id="@+id/btnTrimToggle"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/card_ripple"
+                    android:contentDescription="Trim video"
+                    android:padding="11dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_lucide_scissors"
+                    app:tint="@color/osmo_ink" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Burst / interval frame strip -->
+        <!-- Burst / loop chapter frame-picker strip -->
         <HorizontalScrollView
             android:id="@+id/burstStrip"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:background="#E60E1013"
             android:fillViewport="true"
+            android:paddingVertical="8dp"
             android:scrollbars="none"
             android:visibility="gone">
 
@@ -283,18 +347,142 @@
                 android:paddingHorizontal="6dp" />
         </HorizontalScrollView>
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnQueue"
+        <!-- Unified 4-Button Bottom Action Bar (Delete · Favorite · Download · Info) -->
+        <LinearLayout
+            android:id="@+id/previewActionBar"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="8dp"
-            android:text="@string/add_to_queue"
-            android:textColor="@color/osmo_on_accent"
-            app:backgroundTint="@color/osmo_accent"
-            app:cornerRadius="16dp"
-            app:icon="@drawable/ic_download"
-            app:iconGravity="textStart"
-            app:iconTint="@color/osmo_on_accent" />
+            android:layout_height="62dp"
+            android:background="#12151A"
+            android:orientation="vertical">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#222730" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="5dp">
+
+                <LinearLayout
+                    android:id="@+id/pvBtnDelete"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/card_ripple"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_trash"
+                        app:tint="@color/osmo_danger" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="@string/delete"
+                        android:textColor="@color/osmo_danger"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/pvBtnFav"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/card_ripple"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/pvIconFav"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_lucide_heart"
+                        app:tint="@color/osmo_ink" />
+
+                    <TextView
+                        android:id="@+id/pvLabelFav"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="@string/favorite"
+                        android:textColor="@color/osmo_ink"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/pvBtnDownload"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/card_ripple"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/pvIconDownload"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_download"
+                        app:tint="@color/osmo_accent" />
+
+                    <TextView
+                        android:id="@+id/pvLabelDownload"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="@string/download"
+                        android:textColor="@color/osmo_accent"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/pvBtnInfo"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/card_ripple"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_lucide_info"
+                        app:tint="@color/osmo_ink" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="@string/tab_info"
+                        android:textColor="@color/osmo_ink"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Floating scrub preview bubble -->
@@ -303,7 +491,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
-        android:background="@drawable/overlay_chip_bg"
+        android:background="@drawable/bg_menu_popup"
         android:orientation="vertical"
         android:padding="4dp"
         android:visibility="gone">
@@ -320,6 +508,7 @@
             android:id="@+id/scrubTime"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
             android:gravity="center"
             android:paddingHorizontal="8dp"
             android:paddingVertical="3dp"

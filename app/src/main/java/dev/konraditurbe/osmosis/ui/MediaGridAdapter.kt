@@ -4,70 +4,107 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.progressindicator.CircularProgressIndicator
 import dev.konraditurbe.osmosis.R
 import dev.konraditurbe.osmosis.core.CameraFile
 import dev.konraditurbe.osmosis.core.TrimRange
+import dev.konraditurbe.osmosis.core.VideoFormats
 import dev.konraditurbe.osmosis.core.thumbUrlPath
 import dev.konraditurbe.osmosis.net.ImageLoader
+import dev.konraditurbe.osmosis.net.MediaDownloader
 import dev.konraditurbe.osmosis.net.MetaLoader
 import java.util.Calendar
 import java.util.concurrent.Executors
 
 /**
- * The gallery grid. A [RecyclerView.Adapter] with two row types: **date headers** (full-width, e.g.
- * "TODAY" / "YESTERDAY" / "30 JUL 2026") and **media cells**. The flat [rows] list is rebuilt from the
- * backing [all] whenever the filter, select mode, or the file set changes; headers are inserted on each
- * date change (the list arrives already sorted newest-first).
- *
- * Uses targeted **payload updates** for selection/badge changes (never flashing thumbnails via
- * `notifyDataSetChanged()`) and computes large `DiffUtil` updates off the main thread.
+ * Gallery RecyclerView adapter supporting sharp edge-to-edge **Grid** (0dp tiles) and Flush-Slab
+ * **List** rows, separate press-and-hold **Multi-Select** vs **Download Queue**, local metadata
+ * filters & sorting, cached downloaded status badges, and live per-tile circular download rings.
  */
 class MediaGridAdapter(
     private val context: Context,
     initial: List<CameraFile>,
     private val loader: ImageLoader,
     private val meta: MetaLoader,
-    private val spanCount: Int,
+    private var spanCount: Int,
     private val onOpen: (CameraFile) -> Unit,
-    private val onLongPress: (CameraFile) -> Unit = {},
+    private val onBurstSkipped: () -> Unit = {},
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     enum class TypeFilter { ALL, PHOTOS, VIDEOS }
+    enum class ViewMode { GRID, LIST }
+    enum class SortBy { DATE, NAME, SIZE, DURATION }
+    enum class StatusFilter { ALL, PENDING, DOWNLOADED }
+    enum class DateRange { ALL, TODAY, WEEK, MONTH }
+
+    data class FilterOptions(
+        val types: Set<String> = emptySet(), // 'photo' | 'burst' | 'panorama' | 'video'
+        val status: StatusFilter = StatusFilter.ALL,
+        val favOnly: Boolean = false,
+        val sizeMinMb: Int = 0,
+        val sizeMaxMb: Int = Int.MAX_VALUE,
+        val res: String = "all",
+        val fps: String = "all",
+        val durMinSec: Int = 0,
+        val durMaxSec: Int = Int.MAX_VALUE,
+        val dateRange: DateRange = DateRange.ALL,
+        val storage: Int = -1, // -1 all, 0 sd, 1 internal
+    ) {
+        fun activeCount(maxSizeMb: Int, maxDurSec: Int): Int {
+            var n = 0
+            if (types.isNotEmpty()) n++
+            if (status != StatusFilter.ALL) n++
+            if (favOnly) n++
+            if (sizeMinMb > 0 || sizeMaxMb < maxSizeMb) n++
+            if (res != "all") n++
+            if (fps != "all") n++
+            if (durMinSec > 0 || durMaxSec < maxDurSec) n++
+            if (dateRange != DateRange.ALL) n++
+            if (storage != -1) n++
+            return n
+        }
+    }
 
     private val months: Array<String> = context.resources.getStringArray(R.array.month_abbreviations)
     private val accentColor = ContextCompat.getColor(context, R.color.osmo_accent)
     private val outlineColor = ContextCompat.getColor(context, R.color.osmo_track)
-    private val strokeSelectedPx = (2f * context.resources.displayMetrics.density).toInt()
+    private val strokeSelectedPx = (1.5f * context.resources.displayMetrics.density).toInt()
     private val strokeIdlePx = (1f * context.resources.displayMetrics.density).toInt()
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val diffExec = Executors.newSingleThreadExecutor()
+    private val bgExec = Executors.newSingleThreadExecutor()
     private var diffGen = 0
 
-    // Backing list grows as older pages load on scroll (append only).
     private val all: MutableList<CameraFile> = initial.toMutableList()
+    private val downloadedPaths: MutableSet<String> = HashSet()
+    private val dlProgress: MutableMap<String, Int> = HashMap()
 
     var typeFilter: TypeFilter = TypeFilter.ALL; private set
     var favedOnly: Boolean = false; private set
+    var viewMode: ViewMode = ViewMode.GRID; private set
+    var sortBy: SortBy = SortBy.DATE; private set
+    var sortAsc: Boolean = false; private set
+    var filterOptions: FilterOptions = FilterOptions(); private set
+
+    // Press-and-hold Multi-Select (separate from Download Queue)
     var selectMode: Boolean = false; private set
+    private val multiSelected = LinkedHashSet<String>()
 
-    /** Fired whenever the queued set changes, so the host can refresh a count/FAB. */
-    var onQueueChanged: (() -> Unit)? = null
-
-    // path -> optional trim (null = whole file). Presence in the map = queued.
+    // Download Queue: path -> optional trim
     private val selected = LinkedHashMap<String, TrimRange?>()
-    // path -> the specific burst frame the user chose (from the preview) instead of the group's lead.
     private val selectedMember = HashMap<String, CameraFile>()
+
+    var onQueueChanged: (() -> Unit)? = null
+    var onSelectionChanged: (() -> Unit)? = null
+    var onVisibleCountChanged: ((Int) -> Unit)? = null
 
     private sealed class Row {
         data class Header(val label: String) : Row()
@@ -75,47 +112,208 @@ class MediaGridAdapter(
     }
     private var rows: List<Row> = emptyList()
 
-    init { sortNewestFirst(); rows = buildRows() }
+    init {
+        rows = buildRows()
+        refreshDownloadedCache(all.toList())
+    }
 
-    // ---- row assembly ------------------------------------------------------
-
-    private fun passesFilter(f: CameraFile): Boolean {
-        if (favedOnly && !f.starred) return false
-        return when (typeFilter) {
-            TypeFilter.ALL -> true
-            TypeFilter.PHOTOS -> !f.isVideo
-            TypeFilter.VIDEOS -> f.isVideo
+    /** Bulk MediaStore lookup off-UI (3 folder queries total, never 1 IPC query per file). */
+    fun refreshDownloadedCache(files: List<CameraFile> = all.toList()) {
+        if (files.isEmpty() || bgExec.isShutdown) return
+        bgExec.execute {
+            val (videos, images, downloads) = MediaDownloader.downloadedNamesSet(context)
+            val found = HashSet<String>()
+            for (f in files) {
+                val present = when {
+                    f.isVideo -> f.name in videos
+                    f.isImage -> f.name in images
+                    else -> f.name in downloads
+                }
+                if (present) found.add(f.path)
+            }
+            mainHandler.post {
+                val changed = ArrayList<String>()
+                for (f in files) {
+                    val now = f.path in found
+                    val was = f.path in downloadedPaths
+                    if (now != was) {
+                        if (now) downloadedPaths.add(f.path) else downloadedPaths.remove(f.path)
+                        changed.add(f.path)
+                    }
+                }
+                if (filterOptions.status != StatusFilter.ALL) {
+                    setRows(buildRows())
+                } else if (changed.isNotEmpty()) {
+                    for (p in changed) rowIndexOfPath(p).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_BADGE) }
+                }
+                onSelectionChanged?.invoke()
+            }
         }
     }
 
+    fun markDownloaded(path: String) {
+        if (downloadedPaths.add(path)) {
+            dlProgress.remove(path)
+            if (filterOptions.status != StatusFilter.ALL) setRows(buildRows())
+            else rowIndexOfPath(path).takeIf { it >= 0 }?.let {
+                notifyItemChanged(it, PAYLOAD_BADGE)
+                notifyItemChanged(it, PAYLOAD_DL)
+            }
+        }
+    }
+
+    fun unmarkDownloaded(paths: Collection<String>) {
+        var changed = false
+        for (p in paths) {
+            if (downloadedPaths.remove(p)) changed = true
+        }
+        if (!changed) return
+        if (filterOptions.status != StatusFilter.ALL) {
+            setRows(buildRows())
+        } else {
+            for (p in paths) {
+                rowIndexOfPath(p).takeIf { it >= 0 }?.let {
+                    notifyItemChanged(it, PAYLOAD_BADGE)
+                    notifyItemChanged(it, PAYLOAD_DL)
+                }
+            }
+        }
+    }
+
+    fun isDownloaded(path: String): Boolean = path in downloadedPaths
+
+    fun setDownloadProgress(path: String, pct: Int?) {
+        if (pct == null) dlProgress.remove(path) else dlProgress[path] = pct.coerceIn(0, 100)
+        rowIndexOfPath(path).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_DL) }
+    }
+
+    fun clearAllDownloadProgress() {
+        val keys = dlProgress.keys.toList()
+        dlProgress.clear()
+        for (p in keys) rowIndexOfPath(p).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_DL) }
+    }
+
+    fun rangeCaps(): Pair<Int, Int> {
+        val rawSizeMb = all.maxOfOrNull { (it.sizeBytes / 1_000_000L).toInt() } ?: 100
+        val maxSize = (((rawSizeMb.coerceAtLeast(100) + 99) / 100) * 100)
+        val rawDur = all.maxOfOrNull { it.durationSec } ?: 60
+        val maxDur = (((rawDur.coerceAtLeast(60) + 29) / 30) * 30)
+        return maxSize to maxDur
+    }
+
+    // ---- filtering / sorting -----------------------------------------------
+
+    fun matches(f: CameraFile, opts: FilterOptions = filterOptions, quickType: TypeFilter = typeFilter, quickFav: Boolean = favedOnly): Boolean {
+        if ((quickFav || opts.favOnly) && !f.starred) return false
+        if (opts.types.isNotEmpty()) {
+            val ok = (opts.types.contains("photo") && !f.isVideo && !f.isBurst) ||
+                (opts.types.contains("burst") && f.isBurst) ||
+                (opts.types.contains("panorama") && f.isPanorama) ||
+                (opts.types.contains("video") && f.isVideo)
+            if (!ok) return false
+        } else {
+            when (quickType) {
+                TypeFilter.PHOTOS -> if (f.isVideo) return false
+                TypeFilter.VIDEOS -> if (!f.isVideo) return false
+                TypeFilter.ALL -> {}
+            }
+        }
+        val saved = f.path in downloadedPaths
+        if (opts.status == StatusFilter.DOWNLOADED && !saved) return false
+        if (opts.status == StatusFilter.PENDING && saved) return false
+        val sizeMb = (f.sizeBytes / 1_000_000L).toInt()
+        val (maxSize, maxDur) = rangeCaps()
+        if ((opts.sizeMinMb > 0 || opts.sizeMaxMb < maxSize) && f.sizeBytes > 0) {
+            if (sizeMb < opts.sizeMinMb || sizeMb > opts.sizeMaxMb) return false
+        }
+        val resLabel = VideoFormats.label(f.resolution).orEmpty()
+        if (opts.res != "all" && !resLabel.contains(opts.res, ignoreCase = true)) return false
+        if (opts.fps != "all" && !resLabel.contains(opts.fps, ignoreCase = true)) return false
+        if (opts.durMinSec > 0 || opts.durMaxSec < maxDur) {
+            if (!f.isVideo) return false
+            if (f.durationSec < opts.durMinSec || f.durationSec > opts.durMaxSec) return false
+        }
+        if (opts.dateRange != DateRange.ALL) {
+            val days = daysAgo(f.ymd)
+            when (opts.dateRange) {
+                DateRange.TODAY -> if (days != 0) return false
+                DateRange.WEEK -> if (days < 0 || days > 7) return false
+                DateRange.MONTH -> if (days < 0 || days > 30) return false
+                DateRange.ALL -> {}
+            }
+        }
+        if (opts.storage != -1 && f.storage != opts.storage) return false
+        return true
+    }
+
+    private fun daysAgo(ymd: String): Int {
+        if (ymd.length != 8) return -1
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val itemCal = Calendar.getInstance().apply {
+            set(ymd.substring(0, 4).toIntOrNull() ?: return -1,
+                (ymd.substring(4, 6).toIntOrNull() ?: return -1) - 1,
+                ymd.substring(6, 8).toIntOrNull() ?: return -1, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return ((cal.timeInMillis - itemCal.timeInMillis) / 86_400_000L).toInt()
+    }
+
+    private fun sortedFiltered(): List<CameraFile> {
+        val list = all.filter { matches(it) }
+        val cmp: Comparator<CameraFile> = when (sortBy) {
+            SortBy.DATE -> compareBy<CameraFile> { it.timestamp.ifEmpty { "0" } }.thenBy { it.seq }
+            SortBy.NAME -> compareBy { it.name.lowercase() }
+            SortBy.SIZE -> compareBy { it.sizeBytes }
+            SortBy.DURATION -> compareBy { it.durationSec }
+        }
+        return if (sortAsc) list.sortedWith(cmp) else list.sortedWith(cmp.reversed())
+    }
+
     private fun buildRows(): List<Row> {
-        val out = ArrayList<Row>(all.size + 16)
-        var lastYmd: String? = null
-        for (f in all) {
-            if (!passesFilter(f)) continue
-            val ymd = f.ymd
-            if (ymd != lastYmd) { out.add(Row.Header(headerLabel(ymd))); lastYmd = ymd }
-            out.add(Row.Item(f))
+        val list = sortedFiltered()
+        val out = ArrayList<Row>(list.size + 16)
+        if (sortBy == SortBy.DATE) {
+            var lastYmd: String? = null
+            for (f in list) {
+                val ymd = f.ymd
+                if (ymd != lastYmd) { out.add(Row.Header(headerLabel(ymd))); lastYmd = ymd }
+                out.add(Row.Item(f))
+            }
+        } else {
+            val label = when (sortBy) {
+                SortBy.NAME -> context.getString(R.string.sort_name)
+                SortBy.SIZE -> context.getString(R.string.sort_size)
+                SortBy.DURATION -> context.getString(R.string.sort_duration)
+                SortBy.DATE -> context.getString(R.string.sort_date)
+            }
+            val arrow = if (sortAsc) "↑" else "↓"
+            if (list.isNotEmpty()) out.add(Row.Header("${label.uppercase()} · $arrow"))
+            list.forEach { out.add(Row.Item(it)) }
         }
         return out
     }
 
-    /** Swap in a freshly-built row list using DiffUtil — offloaded to a background thread for large grids. */
     private fun setRows(newRows: List<Row>) {
         val old = rows
         val gen = ++diffGen
-        if (old.size + newRows.size <= 120) {
+        val visCount = newRows.count { it is Row.Item }
+        if (old.size + newRows.size <= 140 || bgExec.isShutdown) {
             val diff = computeDiff(old, newRows)
             rows = newRows
             diff.dispatchUpdatesTo(this)
+            onVisibleCountChanged?.invoke(visCount)
             return
         }
-        diffExec.execute {
+        bgExec.execute {
             val diff = computeDiff(old, newRows)
             mainHandler.post {
                 if (gen != diffGen) return@post
                 rows = newRows
                 diff.dispatchUpdatesTo(this)
+                onVisibleCountChanged?.invoke(visCount)
             }
         }
     }
@@ -134,12 +332,11 @@ class MediaGridAdapter(
             }
             override fun areContentsTheSame(o: Int, n: Int): Boolean {
                 val a = old[o]; val b = newRows[n]
-                return a is Row.Item && b is Row.Item && a.file == b.file ||
-                    a is Row.Header && b is Row.Header && a.label == b.label
+                return (a is Row.Item && b is Row.Item && a.file == b.file) ||
+                    (a is Row.Header && b is Row.Header && a.label == b.label)
             }
         })
 
-    /** "TODAY" / "YESTERDAY" for the two most recent days, else "30 JUL 2026"; "" → "UNKNOWN DATE". */
     private fun headerLabel(ymd: String): String {
         if (ymd.length != 8) return context.getString(R.string.date_unknown)
         val now = Calendar.getInstance()
@@ -164,21 +361,26 @@ class MediaGridAdapter(
     // ---- RecyclerView plumbing ---------------------------------------------
 
     override fun getItemCount() = rows.size
-    override fun getItemViewType(position: Int) =
-        if (rows[position] is Row.Header) TYPE_HEADER else TYPE_ITEM
+    override fun getItemViewType(position: Int): Int = when {
+        rows[position] is Row.Header -> TYPE_HEADER
+        viewMode == ViewMode.LIST -> TYPE_LIST
+        else -> TYPE_GRID
+    }
 
     fun isHeader(position: Int) = position in rows.indices && rows[position] is Row.Header
 
-    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
-        super.onDetachedFromRecyclerView(recyclerView)
-        diffExec.shutdown()
+    /** Explicitly release the background executor when MainActivity discards this adapter. */
+    fun release() {
+        bgExec.shutdown()
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inf = LayoutInflater.from(parent.context)
-        return if (viewType == TYPE_HEADER)
-            HeaderVH(inf.inflate(R.layout.item_media_header, parent, false))
-        else ItemVH(inf.inflate(R.layout.item_media, parent, false))
+        return when (viewType) {
+            TYPE_HEADER -> HeaderVH(inf.inflate(R.layout.item_media_header, parent, false))
+            TYPE_LIST -> ItemVH(inf.inflate(R.layout.item_media_list, parent, false), isList = true)
+            else -> ItemVH(inf.inflate(R.layout.item_media, parent, false), isList = false)
+        }
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -188,11 +390,7 @@ class MediaGridAdapter(
         }
     }
 
-    override fun onBindViewHolder(
-        holder: RecyclerView.ViewHolder,
-        position: Int,
-        payloads: MutableList<Any>,
-    ) {
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
         if (payloads.isEmpty() || holder !is ItemVH) {
             super.onBindViewHolder(holder, position, payloads)
             return
@@ -200,8 +398,9 @@ class MediaGridAdapter(
         val row = rows[position] as? Row.Item ?: return
         for (p in payloads) {
             when (p) {
-                PAYLOAD_SELECTION -> holder.bindSelectionAndTrim(row.file)
-                PAYLOAD_BADGE -> holder.bindBadge(row.file)
+                PAYLOAD_SELECTION -> holder.bindSelection(row.file)
+                PAYLOAD_BADGE -> holder.bindBadges(row.file)
+                PAYLOAD_DL -> holder.bindDownloadOverlay(row.file)
             }
         }
     }
@@ -210,95 +409,212 @@ class MediaGridAdapter(
         val label: TextView = v.findViewById(R.id.headerLabel)
     }
 
-    inner class ItemVH(v: View) : RecyclerView.ViewHolder(v) {
+    inner class ItemVH(v: View, private val isList: Boolean) : RecyclerView.ViewHolder(v) {
         private val card: MaterialCardView = v.findViewById(R.id.mediaCard)
         private val thumb: ImageView = v.findViewById(R.id.thumb)
-        private val check: CheckBox = v.findViewById(R.id.check)
         private val name: TextView = v.findViewById(R.id.name)
-        private val star: ImageView = v.findViewById(R.id.star)
+        private val listTitle: TextView? = v.findViewById(R.id.listTitle)
+        private val listSize: TextView? = v.findViewById(R.id.listSize)
+        private val badgeSaved: ImageView = v.findViewById(R.id.badgeSaved)
+        private val badgeQueued: ImageView = v.findViewById(R.id.badgeQueued)
+        private val badgeFav: ImageView = v.findViewById(R.id.badgeFav)
+        private val badgeTrim: TextView? = v.findViewById(R.id.badgeTrim)
+        private val badgeVideo: ImageView? = v.findViewById(R.id.badgeVideo)
+        private val checkWrap: View = v.findViewById(R.id.checkWrap)
+        private val checkIcon: View = v.findViewById(R.id.checkIcon)
+        private val selBorder: View? = v.findViewById(R.id.selBorder)
+        private val dlRingWrap: View = v.findViewById(R.id.dlRingWrap)
+        private val dlRing: CircularProgressIndicator = v.findViewById(R.id.dlRing)
+        private val dlRingPct: TextView = v.findViewById(R.id.dlRingPct)
         private var file: CameraFile? = null
-        private var downX = 0f
-        private var downY = 0f
 
         init {
-            @Suppress("ClickableViewAccessibility")
-            v.setOnTouchListener { _, e ->
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.x; downY = e.y }
-                false
-            }
             v.setOnClickListener {
                 val f = file ?: return@setOnClickListener
-                if (selectMode && !f.isBurst && inCheckboxZone(downX, downY, it.width, it.height)) toggleQueue(f)
-                else onOpen(f)
+                if (selectMode) {
+                    if (f.isBurst) onBurstSkipped()
+                    else toggleMultiSelect(f)
+                } else {
+                    onOpen(f)
+                }
             }
-            v.setOnLongClickListener { file?.let(onLongPress); true }
+            v.setOnLongClickListener {
+                val f = file ?: return@setOnLongClickListener true
+                if (f.isBurst) {
+                    onBurstSkipped()
+                } else {
+                    selectMode = true
+                    multiSelected.add(f.path)
+                    notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
+                    onSelectionChanged?.invoke()
+                }
+                true
+            }
         }
 
         fun bind(f: CameraFile) {
             file = f
-            bindSelectionAndTrim(f)
-            bindBadge(f)
             loader.load(f.thumbUrlPath(), thumb)
-            meta.load(f, name, "%04d".format(f.seq))
-        }
-
-        fun bindSelectionAndTrim(f: CameraFile) {
-            file = f
-            val queued = selected.containsKey(f.path)
-            check.visibility = if (selectMode || queued) View.VISIBLE else View.GONE
-            check.isChecked = queued
-            card.strokeColor = if (queued) accentColor else outlineColor
-            card.strokeWidth = if (queued) strokeSelectedPx else strokeIdlePx
-            val trimmed = selected[f.path] != null
-            if (trimmed) {
-                val d = ContextCompat.getDrawable(name.context, R.drawable.ic_trimmed)!!.mutate()
-                val s = (13 * name.resources.displayMetrics.density).toInt()
-                d.setBounds(0, 0, s, s)
-                name.setCompoundDrawablesRelative(d, null, null, null)
-                name.compoundDrawablePadding = (3 * name.resources.displayMetrics.density).toInt()
+            if (isList) {
+                listTitle?.text = f.name
+                listSize?.text = formatSize(f.sizeBytes)
+                val kind = when {
+                    f.isVideo -> formatDur(f.durationSec)
+                    f.isBurst -> "Burst"
+                    f.isPanorama -> "Panorama"
+                    else -> "Photo"
+                }
+                val res = VideoFormats.label(f.resolution)
+                name.text = if (!res.isNullOrBlank()) "$kind · $res" else kind
             } else {
-                name.setCompoundDrawablesRelative(null, null, null, null)
+                name.text = when {
+                    f.isVideo -> formatDur(f.durationSec)
+                    f.isBurst -> "BURST"
+                    else -> f.ext.ifBlank { "JPG" }
+                }
+                if (f.isVideo && f.durationSec <= 0) meta.load(f, name, "VIDEO")
             }
+            bindBadges(f)
+            bindSelection(f)
+            bindDownloadOverlay(f)
         }
 
-        fun bindBadge(f: CameraFile) {
-            file = f
-            star.setImageResource(when {
-                f.starred -> R.drawable.ic_media_favorite
-                f.isBurst -> R.drawable.ic_media_burst
-                f.isPanorama -> R.drawable.ic_media_panorama
-                f.isVideo -> R.drawable.ic_media_video
-                else -> R.drawable.ic_media_photo
-            })
+        fun bindBadges(f: CameraFile) {
+            val saved = f.path in downloadedPaths
+            val queued = selected.containsKey(f.path)
+            val pct = dlProgress[f.path]
+            badgeSaved.visibility = if (saved) View.VISIBLE else View.GONE
+            badgeQueued.visibility = if (!selectMode && queued && !saved && pct == null) View.VISIBLE else View.GONE
+            badgeFav.visibility = if (f.starred) View.VISIBLE else View.GONE
+            badgeTrim?.visibility = if (!isList && selected[f.path] != null) View.VISIBLE else View.GONE
+            badgeVideo?.visibility = if (isList && f.isVideo) View.VISIBLE else View.GONE
+        }
+
+        fun bindSelection(f: CameraFile) {
+            val isSel = selectMode && f.path in multiSelected
+            checkWrap.visibility = if (selectMode && !f.isBurst) View.VISIBLE else View.GONE
+            checkWrap.setBackgroundResource(if (isSel) R.drawable.bg_select_ring_checked else R.drawable.bg_select_ring)
+            checkIcon.visibility = if (isSel) View.VISIBLE else View.GONE
+            selBorder?.visibility = if (isSel) View.VISIBLE else View.GONE
+            if (isList) {
+                card.strokeColor = if (isSel) accentColor else outlineColor
+                card.strokeWidth = if (isSel) strokeSelectedPx else strokeIdlePx
+            }
+            bindBadges(f)
+        }
+
+        fun bindDownloadOverlay(f: CameraFile) {
+            val pct = dlProgress[f.path]
+            if (pct != null) {
+                dlRingWrap.visibility = View.VISIBLE
+                dlRing.progress = pct
+                dlRingPct.text = "$pct%"
+            } else {
+                dlRingWrap.visibility = View.GONE
+            }
+            bindBadges(f)
         }
     }
 
-    private fun inCheckboxZone(x: Float, y: Float, w: Int, h: Int) = x >= w * 0.5f && y <= h * 0.5f
+    private fun formatDur(sec: Int): String {
+        if (sec <= 0) return "0:00"
+        val m = sec / 60
+        val s = sec % 60
+        return "%d:%02d".format(m, s)
+    }
 
-    // ---- queue / selection --------------------------------------------------
+    private fun formatSize(bytes: Long): String = when {
+        bytes <= 0L -> "—"
+        bytes >= 1_000_000_000L -> "%.1f GB".format(bytes / 1e9)
+        bytes >= 1_000_000L -> "%.0f MB".format(bytes / 1e6)
+        else -> "%.0f KB".format(bytes / 1e3)
+    }
+
+    // ---- multi-select ------------------------------------------------------
+
+    private fun toggleMultiSelect(f: CameraFile) {
+        if (!multiSelected.remove(f.path)) multiSelected.add(f.path)
+        if (multiSelected.isEmpty()) {
+            selectMode = false
+            notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
+        } else {
+            rowIndexOfPath(f.path).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_SELECTION) }
+        }
+        onSelectionChanged?.invoke()
+    }
+
+    fun exitSelectMode() {
+        if (!selectMode && multiSelected.isEmpty()) return
+        selectMode = false
+        multiSelected.clear()
+        notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
+        onSelectionChanged?.invoke()
+    }
+
+    fun multiSelectedFiles(): List<CameraFile> =
+        multiSelected.mapNotNull { path -> all.firstOrNull { it.path == path } }
+
+    fun multiSelectedCount(): Int = multiSelected.size
+
+    fun multiSelectedBytes(): Long = multiSelectedFiles().sumOf { it.sizeBytes.coerceAtLeast(0L) }
+
+    fun hasSavedInMultiSelection(): Boolean = multiSelected.any { it in downloadedPaths }
+
+    fun allVisibleSelectableSelected(): Boolean {
+        val visible = rows.mapNotNull { (it as? Row.Item)?.file }.filter { !it.isBurst }
+        return visible.isNotEmpty() && visible.all { it.path in multiSelected }
+    }
+
+    fun allVisiblePendingSelected(): Boolean {
+        val pending = rows.mapNotNull { (it as? Row.Item)?.file }.filter { !it.isBurst && it.path !in downloadedPaths }
+        if (pending.isEmpty()) return true
+        return !hasSavedInMultiSelection() && pending.all { it.path in multiSelected }
+    }
+
+    fun selectAllVisibleMulti(): Int {
+        var skipped = 0
+        val changed = ArrayList<String>()
+        for (r in rows) if (r is Row.Item) {
+            if (r.file.isBurst) skipped++
+            else if (multiSelected.add(r.file.path)) changed.add(r.file.path)
+        }
+        if (changed.isNotEmpty()) notifySelectionChanged(changed)
+        onSelectionChanged?.invoke()
+        return skipped
+    }
+
+    fun selectAllVisiblePendingMulti() {
+        multiSelected.clear()
+        for (r in rows) if (r is Row.Item && !r.file.isBurst && r.file.path !in downloadedPaths) {
+            multiSelected.add(r.file.path)
+        }
+        notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
+        onSelectionChanged?.invoke()
+    }
+
+    fun queueMultiSelectedAndExit(): List<CameraFile> {
+        val picked = multiSelectedFiles().filter { it.path !in downloadedPaths }
+        for (f in picked) {
+            if (!selected.containsKey(f.path)) selected[f.path] = null
+        }
+        exitSelectMode()
+        onQueueChanged?.invoke()
+        return picked
+    }
+
+    // ---- download queue ----------------------------------------------------
 
     private fun rowIndexOfPath(path: String): Int =
         rows.indexOfFirst { it is Row.Item && it.file.path == path }
 
     private fun notifySelectionChanged(paths: Collection<String>) {
-        for (p in paths) {
-            val i = rowIndexOfPath(p)
-            if (i >= 0) notifyItemChanged(i, PAYLOAD_SELECTION)
-        }
-    }
-
-    private fun toggleQueue(f: CameraFile) {
-        if (selected.containsKey(f.path)) { selected.remove(f.path); selectedMember.remove(f.path) }
-        else selected[f.path] = null
-        rowIndexOfPath(f.path).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_SELECTION) }
-        onQueueChanged?.invoke()
+        for (p in paths) rowIndexOfPath(p).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_SELECTION) }
     }
 
     fun isQueuedPath(path: String): Boolean = selected.containsKey(path)
     fun trimForPath(path: String): TrimRange? = selected[path]
     fun fileForPath(path: String): CameraFile? = all.firstOrNull { it.path == path }
 
-    /** Apply the preview's add/remove + optional trim; [member] is the exact burst frame to queue (else lead). */
     fun setQueuedByPath(path: String, queued: Boolean, trim: TrimRange? = null, member: CameraFile? = null) {
         if (queued) {
             selected[path] = trim
@@ -306,101 +622,131 @@ class MediaGridAdapter(
         } else {
             selected.remove(path); selectedMember.remove(path)
         }
-        val i = rowIndexOfPath(path)
-        if (i >= 0) notifyItemChanged(i, PAYLOAD_SELECTION)
+        rowIndexOfPath(path).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_BADGE) }
         onQueueChanged?.invoke()
     }
 
-    /** Reflect a favorite toggle (from the grid long-press) on the ❤️ badge. */
     fun setStarredByPath(path: String, starred: Boolean) {
         val idx = all.indexOfFirst { it.path == path }
         if (idx < 0 || all[idx].starred == starred) return
         all[idx] = all[idx].copy(starred = starred)
-        if (favedOnly) { setRows(buildRows()); return }
+        if (favedOnly || filterOptions.favOnly) { setRows(buildRows()); return }
         val i = rowIndexOfPath(path).takeIf { it >= 0 } ?: return
         rows = rows.toMutableList().also { it[i] = Row.Item(all[idx]) }
         notifyItemChanged(i, PAYLOAD_BADGE)
     }
 
-    /** The filtered items in display order (no headers) — the list the preview swipes through. */
     fun visibleFiles(): List<CameraFile> = rows.mapNotNull { (it as? Row.Item)?.file }
     fun visibleIndexOf(path: String): Int = visibleFiles().indexOfFirst { it.path == path }
 
     fun selectedEntries(): List<Pair<CameraFile, TrimRange?>> =
-        selected.entries.map { (selectedMember[it.key] ?: fileForPath(it.key)!!) to it.value }
+        selected.entries.mapNotNull { e ->
+            val f = selectedMember[e.key] ?: fileForPath(e.key) ?: return@mapNotNull null
+            f to e.value
+        }
+
+    fun selectedEntriesWithKeys(): List<Triple<String, CameraFile, TrimRange?>> =
+        selected.entries.mapNotNull { e ->
+            val f = selectedMember[e.key] ?: fileForPath(e.key) ?: return@mapNotNull null
+            Triple(e.key, f, e.value)
+        }
+
     fun selectedKeys(): List<String> = selected.keys.toList()
     fun selectedCount() = selected.size
     fun totalFiles() = all.size
     fun allFilesSnapshot(): List<CameraFile> = all.toList()
 
-    /** Drop the given cells from the queue (called after they successfully download). */
+    fun clearQueue() {
+        val keys = selected.keys.toList()
+        selected.clear(); selectedMember.clear()
+        for (p in keys) rowIndexOfPath(p).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_BADGE) }
+        onQueueChanged?.invoke()
+    }
+
     fun dequeuePaths(paths: Collection<String>) {
         val removed = ArrayList<String>()
         for (p in paths) if (selected.containsKey(p)) {
             selected.remove(p); selectedMember.remove(p); removed.add(p)
         }
         if (removed.isNotEmpty()) {
-            notifySelectionChanged(removed)
+            for (p in removed) rowIndexOfPath(p).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_BADGE) }
             onQueueChanged?.invoke()
         }
     }
 
-    /** Append the next (older) page; queued set (path-keyed) is unaffected. New cells fade in via DiffUtil. */
+    /** Remove deleted files in-place while preserving viewMode, sort, filters, and active download rings. */
+    fun removePaths(paths: Set<String>) {
+        if (paths.isEmpty()) return
+        all.removeAll { it.path in paths }
+        multiSelected.removeAll(paths)
+        downloadedPaths.removeAll(paths)
+        for (p in paths) {
+            selected.remove(p)
+            selectedMember.remove(p)
+            dlProgress.remove(p)
+        }
+        setRows(buildRows())
+        onQueueChanged?.invoke()
+        onSelectionChanged?.invoke()
+    }
+
     fun append(more: List<CameraFile>) {
         if (more.isEmpty()) return
         all.addAll(more)
-        sortNewestFirst()
+        refreshDownloadedCache(more)
         setRows(buildRows())
     }
 
-    private fun sortNewestFirst() {
-        all.sortWith(compareByDescending { it.timestamp.ifEmpty { "0" } })
-    }
-
-    // ---- filter / mode toggles (driven by the toolbar chips) ----------------
+    // ---- view / filter / sort controls ------------------------------------
 
     fun setTypeFilter(f: TypeFilter) {
         if (typeFilter == f) return
-        typeFilter = f; setRows(buildRows())
+        typeFilter = f
+        setRows(buildRows())
+        onSelectionChanged?.invoke()
     }
 
     fun setFavedOnly(on: Boolean) {
         if (favedOnly == on) return
-        favedOnly = on; setRows(buildRows())
+        favedOnly = on
+        setRows(buildRows())
+        onSelectionChanged?.invoke()
     }
 
-    fun setSelectMode(on: Boolean) {
-        if (selectMode == on) return
-        selectMode = on
-        // Payload update toggles checkboxes/rings without reloading thumbnails or flashing the grid.
-        if (rows.isNotEmpty()) notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
+    fun setViewMode(mode: ViewMode) {
+        if (viewMode == mode) return
+        viewMode = mode
+        notifyDataSetChanged()
     }
 
-    /** Select-mode bulk helper (long-press the Select chip): queue / clear every currently-visible,
-     *  non-burst cell. Bursts are skipped (they queue a specific frame via the preview). */
-    fun selectAllVisible(select: Boolean) {
-        val changed = ArrayList<String>()
-        for (r in rows) if (r is Row.Item && !r.file.isBurst) {
-            if (select) {
-                if (!selected.containsKey(r.file.path)) {
-                    selected[r.file.path] = null
-                    changed.add(r.file.path)
-                }
-            } else {
-                if (selected.remove(r.file.path) != null) {
-                    selectedMember.remove(r.file.path)
-                    changed.add(r.file.path)
-                }
-            }
-        }
-        if (changed.isNotEmpty()) notifySelectionChanged(changed)
-        onQueueChanged?.invoke()
+    fun setSort(by: SortBy, asc: Boolean) {
+        if (sortBy == by && sortAsc == asc) return
+        sortBy = by; sortAsc = asc
+        setRows(buildRows())
+    }
+
+    fun setFilterOptions(opts: FilterOptions) {
+        filterOptions = opts
+        typeFilter = TypeFilter.ALL
+        favedOnly = opts.favOnly
+        setRows(buildRows())
+        onSelectionChanged?.invoke()
+    }
+
+    fun resetAllFilters() {
+        typeFilter = TypeFilter.ALL
+        favedOnly = false
+        filterOptions = FilterOptions()
+        setRows(buildRows())
+        onSelectionChanged?.invoke()
     }
 
     companion object {
         private const val TYPE_HEADER = 0
-        private const val TYPE_ITEM = 1
+        private const val TYPE_GRID = 1
+        private const val TYPE_LIST = 2
         private const val PAYLOAD_SELECTION = "selection"
         private const val PAYLOAD_BADGE = "badge"
+        private const val PAYLOAD_DL = "dl"
     }
 }

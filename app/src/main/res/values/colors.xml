@@ -8,11 +8,17 @@
     <color name="osmo_ink">#F2F4F7</color>
     <color name="osmo_muted">#9AA3AE</color>
     <color name="osmo_accent">#FF9F2E</color>
+    <color name="osmo_accent_soft">#24FF9F2E</color>
     <color name="osmo_on_accent">#111111</color>
     <color name="osmo_green">#3DD68C</color>
+    <color name="osmo_green_soft">#243DD68C</color>
     <color name="osmo_track">#2D333C</color>
+    <color name="osmo_border_strong">#3A424E</color>
+    <color name="osmo_card_inactive">#14171B</color>
     <color name="osmo_danger">#FF5A5F</color>
+    <color name="osmo_danger_soft">#24FF5A5F</color>
     <color name="osmo_amber">#F2C94C</color>
+    <color name="osmo_amber_soft">#24F2C94C</color>
     <color name="white">#F2F4F7</color>
 
     <!-- Status-pill semantic indicators (battery / storage). Warning gold is distinct from Action Amber. -->

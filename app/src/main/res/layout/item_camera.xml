@@ -1,87 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One camera row. The card sits on top; behind it is the darkened pill holding the swipe actions
-     (Stream on a camera in range, GPS sync on R-SDK models, Delete on a saved camera; the adapter
-     hides what doesn't apply), uncovered when the card is dragged left. Children are positional:
-     the tray first, the card second (see SwipeRevealLayout). -->
-<dev.konraditurbe.osmosis.ui.SwipeRevealLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Flush-Slab camera card: 6dp outer radius, zero top/bottom/left padding on leading 68dp icon slab,
+     monochrome white icon online / muted offline, 4-level vertical BLE signal bars, and crisp chevron. -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/camCard"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:clipChildren="false"
-    android:paddingVertical="5dp">
+    android:layout_height="68dp"
+    android:layout_marginVertical="5dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="@drawable/card_ripple"
+    app:cardBackgroundColor="@color/osmo_surface"
+    app:cardCornerRadius="6dp"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/osmo_track"
+    app:strokeWidth="1dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/swipe_well_bg"
-        android:gravity="end"
-        android:orientation="horizontal"
-        android:padding="8dp"
-        android:visibility="invisible">
-
-        <LinearLayout
-            android:id="@+id/actionStream"
-            style="@style/SwipeAction"
-            android:background="@drawable/swipe_action_live_bg">
-
-            <ImageView
-                style="@style/SwipeActionIcon"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_livestream" />
-
-            <TextView
-                style="@style/SwipeActionLabel"
-                android:text="@string/rtmp_tile" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/actionGps"
-            style="@style/SwipeAction"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/swipe_action_gps_bg">
-
-            <ImageView
-                style="@style/SwipeActionIcon"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_satellite" />
-
-            <TextView
-                style="@style/SwipeActionLabel"
-                android:text="@string/gps_sync" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/actionDelete"
-            style="@style/SwipeAction"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/swipe_action_delete_bg">
-
-            <ImageView
-                style="@style/SwipeActionIcon"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_trash" />
-
-            <TextView
-                style="@style/SwipeActionLabel"
-                android:text="@string/delete" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/camCard"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/camera_row_bg"
-        android:foreground="@drawable/card_ripple"
         android:gravity="center_vertical"
-        android:minHeight="64dp"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="12dp">
+        android:paddingEnd="12dp">
+
+        <FrameLayout
+            android:id="@+id/camIconSlab"
+            android:layout_width="68dp"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_slab_online">
+
+            <ImageView
+                android:id="@+id/camIcon"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_lucide_camera"
+                app:tint="@color/white" />
+        </FrameLayout>
 
         <LinearLayout
             android:id="@+id/camText"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="10dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -89,26 +53,32 @@
                 android:id="@+id/camType"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/osmo_ink"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                tools:text="Osmo Action 5 Pro" />
 
             <TextView
                 android:id="@+id/camName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="1dp"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="12sp" />
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/osmo_muted"
+                android:textSize="12sp"
+                tools:text="OsmoAction5ProG" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/camLive"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="12dp"
+            android:layout_marginEnd="8dp"
             android:background="@drawable/chip_live"
-            android:paddingHorizontal="7dp"
+            android:paddingHorizontal="6dp"
             android:paddingVertical="2dp"
             android:text="@string/live_tag"
             android:textColor="@color/white"
@@ -116,25 +86,20 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/camTag"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="12dp"
-            android:background="@drawable/chip_new"
-            android:paddingHorizontal="7dp"
-            android:paddingVertical="2dp"
-            android:text="@string/new_tag"
-            android:textColor="@color/osmo_on_accent"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
         <ImageView
             android:id="@+id/camStatus"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginEnd="8dp"
             android:contentDescription="@string/cd_camera_status"
-            android:tint="?attr/colorOnSurface" />
+            android:src="@drawable/ic_signal_bars_4" />
+
+        <ImageView
+            android:id="@+id/camChevron"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_lucide_chevron_right"
+            app:tint="@color/osmo_muted" />
     </LinearLayout>
-</dev.konraditurbe.osmosis.ui.SwipeRevealLayout>
+</com.google.android.material.card.MaterialCardView>

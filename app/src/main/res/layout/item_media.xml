@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Rounded 1:1 square media cell; spacing is applied by RecyclerView ItemDecoration. -->
+<!-- Edge-to-edge sharp 0dp square media tile (1px gaps applied by ItemDecoration). -->
 <dev.konraditurbe.osmosis.ui.SquareCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/mediaCard"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     app:cardBackgroundColor="@color/osmo_surface"
-    app:cardCornerRadius="12dp"
+    app:cardCornerRadius="0dp"
     app:cardElevation="0dp"
-    app:strokeColor="@color/osmo_track"
-    app:strokeWidth="1dp">
+    app:strokeColor="@android:color/transparent"
+    app:strokeWidth="0dp">
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -22,38 +22,146 @@
             android:contentDescription="@string/cd_thumbnail"
             android:scaleType="centerCrop" />
 
-        <TextView
-            android:id="@+id/name"
+        <!-- Per-tile circular download progress ring -->
+        <FrameLayout
+            android:id="@+id/dlRingWrap"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:background="#B3090B0E"
-            android:paddingHorizontal="6dp"
-            android:paddingVertical="3dp"
-            android:singleLine="true"
-            android:textColor="@color/osmo_ink"
-            android:textSize="10sp" />
+            android:layout_height="match_parent"
+            android:background="#9E090B0E"
+            android:visibility="gone">
 
-        <!-- Media badge: favorite when starred, else a type hint (photo / video / panorama / burst). -->
-        <ImageView
-            android:id="@+id/star"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_gravity="top|start"
-            android:layout_marginStart="6dp"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/badge_plate"
-            android:contentDescription="@string/cd_media_badge"
-            android:padding="5dp"
-            android:scaleType="fitCenter" />
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/dlRing"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:max="100"
+                app:indicatorColor="@color/osmo_accent"
+                app:indicatorSize="48dp"
+                app:trackColor="#38FFFFFF"
+                app:trackThickness="3.5dp" />
 
-        <CheckBox
-            android:id="@+id/check"
+            <TextView
+                android:id="@+id/dlRingPct"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:fontFeatureSettings="tnum"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+
+        <!-- Selection dim/border overlay -->
+        <View
+            android:id="@+id/selBorder"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_tile_selected"
+            android:visibility="gone" />
+
+        <!-- Top-left: Saved (green circle + white tick) / Queued (amber download icon) -->
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_margin="5dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/badgeSaved"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:background="@drawable/bg_badge_saved"
+                android:contentDescription="@string/already_downloaded"
+                android:padding="4dp"
+                android:src="@drawable/ic_check"
+                android:visibility="gone"
+                app:tint="#FFFFFF" />
+
+            <ImageView
+                android:id="@+id/badgeQueued"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:background="@drawable/bg_badge_circle_dark"
+                android:importantForAccessibility="no"
+                android:padding="4dp"
+                android:src="@drawable/ic_download"
+                android:visibility="gone"
+                app:tint="@color/osmo_accent" />
+        </LinearLayout>
+
+        <!-- Top-right: Multi-Select circle / amber check -->
+        <FrameLayout
+            android:id="@+id/checkWrap"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
             android:layout_gravity="top|end"
-            android:buttonTint="@color/osmo_accent"
-            android:clickable="false"
-            android:focusable="false" />
+            android:layout_margin="5dp"
+            android:background="@drawable/bg_select_ring"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/checkIcon"
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_check"
+                android:visibility="gone"
+                app:tint="@color/osmo_on_accent" />
+        </FrameLayout>
+
+        <!-- Bottom-left: Favorite heart + TRIM pill -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_margin="5dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/badgeFav"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:background="@drawable/bg_badge_circle_dark"
+                android:contentDescription="@string/favorite"
+                android:padding="4dp"
+                android:src="@drawable/ic_lucide_heart_fill"
+                android:visibility="gone"
+                app:tint="#FF6B70" />
+
+            <TextView
+                android:id="@+id/badgeTrim"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_pill_trim"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="1dp"
+                android:text="TRIM"
+                android:textColor="@color/osmo_on_accent"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Bottom-right: Video duration / BURST / JPG -->
+        <TextView
+            android:id="@+id/name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="5dp"
+            android:background="#B80E1013"
+            android:fontFeatureSettings="tnum"
+            android:paddingHorizontal="5dp"
+            android:paddingVertical="2dp"
+            android:singleLine="true"
+            android:textColor="#FFFFFF"
+            android:textSize="10sp"
+            android:textStyle="bold" />
     </FrameLayout>
 </dev.konraditurbe.osmosis.ui.SquareCardView>

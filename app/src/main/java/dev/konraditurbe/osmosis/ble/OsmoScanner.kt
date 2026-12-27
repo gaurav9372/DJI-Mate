@@ -33,26 +33,29 @@ class OsmoScanner(
     }
 
     private var scanning = false
+    private var continuous = false
     private val seen = HashSet<String>()
     /** Distinct non-camera devices this scan — reported as a number, never as names. */
     private var others = 0
 
     fun isScanning() = scanning
 
-    fun start() {
+    fun start(continuous: Boolean = false) {
         val scanner = adapter.bluetoothLeScanner
         if (scanner == null) {
             listener.onLog("Scan: no LE scanner (is Bluetooth on?)")
             return
         }
+        if (scanning) stop()
+        this.continuous = continuous
         seen.clear()
         others = 0
         scanning = true
         val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setScanMode(if (continuous) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
         scanner.startScan(null, settings, cb)
-        listener.onLog("Scan: started")
+        listener.onLog(if (continuous) "Scan: started (continuous balanced)" else "Scan: started")
     }
 
     fun stop() {
@@ -102,17 +105,20 @@ class OsmoScanner(
             val looksCamera = brand != Brand.UNKNOWN || modelGuess != null
 
             val key = dev.address
-            if (!seen.add(key)) return // one line per device per scan
+            val firstSeen = seen.add(key)
+            if (!firstSeen && !continuous) return
 
             if (looksCamera) {
-                listener.onLog(
-                    "HIT [%s] %s rssi=%d name=%s model=%s%s".format(
-                        brand, dev.address, result.rssi, name ?: "?", modelGuess ?: "?",
-                        mfrHex?.let { "  mfr[$it]" } ?: ""
+                if (firstSeen) {
+                    listener.onLog(
+                        "HIT [%s] %s rssi=%d name=%s model=%s%s".format(
+                            brand, dev.address, result.rssi, name ?: "?", modelGuess ?: "?",
+                            mfrHex?.let { "  mfr[$it]" } ?: ""
+                        )
                     )
-                )
+                }
                 listener.onHit(dev, result.rssi, name, modelGuess, modelId)
-            } else {
+            } else if (firstSeen) {
                 // Counted, not named — see the class comment. Deliberately covers unnamed devices
                 // too, so the number is an honest "how much did the radio see".
                 others++

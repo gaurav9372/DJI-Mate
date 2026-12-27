@@ -7,298 +7,863 @@
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground">
 
-    <!-- ===== SCREEN 1: CAMERA DISCOVERY & SELECTOR (shown on launch) ===== -->
+    <!-- ===== SCREEN 0: SETUP CHECKLIST (auto-shown when BT / Wi-Fi / Nearby permission missing) ===== -->
     <LinearLayout
-        android:id="@+id/selectorGroup"
+        android:id="@+id/setupGroup"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="?android:attr/colorBackground"
+        android:background="@color/osmo_bg"
         android:orientation="vertical"
-        android:padding="14dp">
-
-        <!-- Lockout banner: shown while a GPS-sync (R-SDK) link or an RTMP livestream owns the camera's
-             BLE, so media browsing (which needs the same link for WiFi handoff) is disabled. Amber while
-             connecting, red once live. Tap it to stop. -->
-        <TextView
-            android:id="@+id/lockBanner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp"
-            android:background="@color/osmo_danger"
-            android:foreground="?attr/selectableItemBackground"
-            android:padding="12dp"
-            android:textColor="@color/osmo_on_accent"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:lineSpacingExtra="2dp"
-            android:visibility="gone"
-            tools:visibility="visible"
-            tools:text="GPS sync active with OsmoNano-5A31\nMedia browsing is disabled while GPS is streaming. Tap this banner to stop." />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:paddingVertical="4dp"
-                android:text="@string/cameras"
-                android:textColor="?attr/colorOnBackground"
-                android:textSize="24sp"
-                android:textStyle="bold" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSaveLogs"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:checkable="true"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="0dp"
-                android:text="@string/save_logs"
-                android:textColor="@color/filter_chip_text"
-                android:textSize="13sp"
-                app:backgroundTint="@color/filter_chip_bg"
-                app:cornerRadius="20dp"
-                app:icon="@null"
-                app:strokeColor="@color/filter_chip_stroke"
-                app:strokeWidth="1dp" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/selectorHint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingBottom="6dp"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="12sp" />
-
-        <!-- Connection progress: gone by default (collapses dead space) and animated in when connecting. -->
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/connectBar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:visibility="gone"
-            app:indicatorColor="?attr/colorPrimary"
-            app:trackColor="?attr/colorOutline"
-            app:trackCornerRadius="3dp"
-            app:trackThickness="6dp" />
-
-        <!-- Bleeds out over the group's side padding (and pads it back in) so a swiped card slides off
-             the screen edge rather than being cut off 14dp short of it. Start/End, not Horizontal:
-             MarginLayoutParams drops a negative layout_marginHorizontal as unset. -->
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/cameraList"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginStart="-14dp"
-            android:layout_marginEnd="-14dp"
-            android:clipToPadding="false"
-            android:paddingHorizontal="14dp"
-            android:scrollbarStyle="outsideOverlay"
-            android:scrollbars="vertical" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnRescan"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="10dp"
-            android:text="@string/rescan"
-            android:textColor="?attr/colorOnSurface"
-            app:backgroundTint="?attr/colorSurfaceVariant"
-            app:cornerRadius="16dp"
-            app:icon="@drawable/ic_lucide_refresh"
-            app:iconGravity="textStart"
-            app:iconTint="?attr/colorOnSurface"
-            app:strokeColor="?attr/colorOutline"
-            app:strokeWidth="1dp" />
-    </LinearLayout>
-
-    <!-- ===== SCREEN 2: CONNECTED CAMERA GALLERY (separate full-screen page) ===== -->
-    <FrameLayout
-        android:id="@+id/gridGroup"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="?android:attr/colorBackground"
-        android:clickable="true"
-        android:focusable="true"
         android:visibility="gone">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical">
+            android:layout_height="54dp"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="16dp">
 
-            <!-- Clear page header with explicit Back navigation to Cameras screen -->
-            <com.google.android.material.appbar.MaterialToolbar
-                android:id="@+id/galleryToolbar"
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/app_name"
+                android:textColor="@color/osmo_muted"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="?android:attr/colorBackground"
-                app:navigationContentDescription="@string/back_to_cameras"
-                app:navigationIcon="@drawable/ic_arrow_back"
-                app:navigationIconTint="?attr/colorOnBackground"
-                app:title="@string/app_name"
-                app:titleTextColor="?attr/colorOnBackground" />
-
-            <dev.konraditurbe.osmosis.ui.StatusPillView
-                android:id="@+id/statusPill"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="12dp"
-                android:layout_marginBottom="10dp" />
-
-            <!-- Gallery toolbar: type/faved filter chips + a Select-mode toggle (long-press = all/none). -->
-            <HorizontalScrollView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
-                android:scrollbars="none">
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:paddingHorizontal="18dp"
+                android:paddingVertical="12dp">
 
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnFilterPhotos"
-                        style="@style/FilterChip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:text="@string/filter_photos" />
+                    <View
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_logo_badge" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnFilterVideos"
-                        style="@style/FilterChip"
+                    <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:text="@string/filter_videos" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnFilterFaved"
-                        style="@style/FilterChip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:text="@string/filter_faved" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSelect"
-                        style="@style/FilterChip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/select" />
+                        android:layout_marginStart="10dp"
+                        android:text="@string/setup_title"
+                        android:textColor="@color/osmo_ink"
+                        android:textSize="21sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
-            </HorizontalScrollView>
-
-            <!-- Progress: gone by default (collapses dead space) and animated in during downloads. -->
-            <LinearLayout
-                android:id="@+id/progressArea"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="6dp"
-                android:visibility="gone">
 
                 <TextView
-                    android:id="@+id/overallText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="@string/setup_subtitle"
                     android:textColor="@color/osmo_muted"
-                    android:textSize="11sp" />
+                    android:textSize="12.5sp" />
+
+                <!-- 3-step readiness progress -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/setupProgressLabel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textColor="@color/osmo_muted"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        tools:text="1 of 3 ready" />
+
+                    <TextView
+                        android:id="@+id/setupProgressPct"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFeatureSettings="tnum"
+                        android:textColor="@color/osmo_muted"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        tools:text="33%" />
+                </LinearLayout>
 
                 <com.google.android.material.progressindicator.LinearProgressIndicator
-                    android:id="@+id/overallBar"
+                    android:id="@+id/setupProgressBar"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="7dp"
+                    android:max="100"
                     app:indicatorColor="@color/osmo_accent"
                     app:trackColor="@color/osmo_track"
                     app:trackCornerRadius="3dp"
                     app:trackThickness="6dp" />
 
-                <TextView
-                    android:id="@+id/fileText"
+                <!-- 1. Bluetooth -->
+                <LinearLayout
+                    android:id="@+id/setupBtCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textColor="@color/osmo_muted"
-                    android:textSize="11sp" />
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_card_neutral"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="@drawable/card_ripple"
+                    android:gravity="center_vertical"
+                    android:minHeight="64dp"
+                    android:orientation="horizontal"
+                    android:padding="12dp">
 
-                <com.google.android.material.progressindicator.LinearProgressIndicator
-                    android:id="@+id/fileBar"
+                    <FrameLayout
+                        android:id="@+id/setupBtIconBox"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_icon_box">
+
+                        <ImageView
+                            android:id="@+id/setupBtIcon"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_lucide_bluetooth"
+                            app:tint="@color/osmo_accent" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="11dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/setup_bt_title"
+                            android:textColor="@color/osmo_ink"
+                            android:textSize="14.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/setupBtDesc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/setup_bt_off"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/setupBtPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_amber"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
+                        android:text="@string/turn_on"
+                        android:textColor="@color/osmo_on_accent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- 2. Wi-Fi -->
+                <LinearLayout
+                    android:id="@+id/setupWifiCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    app:indicatorColor="@color/osmo_green"
-                    app:trackColor="@color/osmo_track"
-                    app:trackCornerRadius="3dp"
-                    app:trackThickness="6dp" />
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card_neutral"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="@drawable/card_ripple"
+                    android:gravity="center_vertical"
+                    android:minHeight="64dp"
+                    android:orientation="horizontal"
+                    android:padding="12dp">
+
+                    <FrameLayout
+                        android:id="@+id/setupWifiIconBox"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_icon_box">
+
+                        <ImageView
+                            android:id="@+id/setupWifiIcon"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_lucide_wifi"
+                            app:tint="@color/osmo_accent" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="11dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/setup_wifi_title"
+                            android:textColor="@color/osmo_ink"
+                            android:textSize="14.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/setupWifiDesc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/setup_wifi_off"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/setupWifiPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_amber"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
+                        android:text="@string/turn_on"
+                        android:textColor="@color/osmo_on_accent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- 3. Nearby devices permission -->
+                <LinearLayout
+                    android:id="@+id/setupPermsCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card_neutral"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="@drawable/card_ripple"
+                    android:gravity="center_vertical"
+                    android:minHeight="64dp"
+                    android:orientation="horizontal"
+                    android:padding="12dp">
+
+                    <FrameLayout
+                        android:id="@+id/setupPermsIconBox"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_icon_box">
+
+                        <ImageView
+                            android:id="@+id/setupPermsIcon"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_lucide_key_round"
+                            app:tint="@color/osmo_accent" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="11dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/setup_perms_title"
+                            android:textColor="@color/osmo_ink"
+                            android:textSize="14.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/setupPermsDesc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/setup_perms_off"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/setupPermsPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_amber"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
+                        android:text="@string/setup_pill_allow"
+                        android:textColor="@color/osmo_on_accent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- 4. Conditional VPN card (neutral style, shown ONLY if VPN active at launch) -->
+                <LinearLayout
+                    android:id="@+id/setupVpnCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card_neutral"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="@drawable/card_ripple"
+                    android:gravity="center_vertical"
+                    android:minHeight="64dp"
+                    android:orientation="horizontal"
+                    android:padding="12dp"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <FrameLayout
+                        android:id="@+id/setupVpnIconBox"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_icon_box">
+
+                        <ImageView
+                            android:id="@+id/setupVpnIcon"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_lucide_shield_alert"
+                            app:tint="@color/osmo_accent" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="11dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/setupVpnTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/setup_vpn_active_title"
+                            android:textColor="@color/osmo_ink"
+                            android:textSize="14.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/setupVpnDesc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/setup_vpn_active_desc"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/setupVpnPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_amber"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
+                        android:text="@string/setup_pill_turn_off"
+                        android:textColor="@color/osmo_on_accent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
+        </ScrollView>
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/grid"
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="18dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="16dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSetupContinue"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
+                android:layout_height="50dp"
+                android:enabled="false"
+                android:text="@string/setup_continue"
+                android:textAllCaps="false"
+                android:textColor="@color/osmo_on_accent"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/osmo_accent"
+                app:cornerRadius="6dp"
+                app:icon="@drawable/ic_lucide_arrow_right"
+                app:iconGravity="textEnd"
+                app:iconSize="16dp"
+                app:iconTint="@color/osmo_on_accent" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- ===== SCREEN 1: CHOOSE DEVICE ===== -->
+    <LinearLayout
+        android:id="@+id/selectorGroup"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/osmo_bg"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:clipToPadding="false"
-                android:paddingHorizontal="5dp"
-                android:paddingBottom="92dp"
-                android:scrollbars="vertical" />
+                android:text="@string/choose_device"
+                android:textColor="@color/osmo_ink"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btnRescan"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/card_ripple"
+                android:contentDescription="@string/cd_refresh_devices"
+                android:src="@drawable/ic_lucide_refresh"
+                app:tint="@color/osmo_ink" />
+
+            <ImageButton
+                android:id="@+id/btnCamOverflow"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/card_ripple"
+                android:contentDescription="@string/cd_more_options"
+                android:src="@drawable/ic_lucide_more_vert"
+                app:tint="@color/osmo_ink" />
         </LinearLayout>
 
-        <!-- Pull-up-to-load-more spinner: rises from below as the user overscrolls past the last row,
-             then spins while the next (older) page is fetched. Sits bottom-centre over the grid. -->
-        <com.google.android.material.progressindicator.CircularProgressIndicator
-            android:id="@+id/loadMoreSpinner"
-            android:layout_width="wrap_content"
+        <!-- Indeterminate burst-scan hairline / connection progress -->
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/connectBar"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="16dp"
-            android:indeterminate="true"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="8dp"
             android:visibility="gone"
             app:indicatorColor="@color/osmo_accent"
-            app:indicatorSize="34dp"
+            app:trackColor="@color/osmo_track"
+            app:trackCornerRadius="2dp"
             app:trackThickness="3dp" />
 
-        <!-- Sits above fabDownload (18dp margin + its ~56dp height + 12dp gap). Gone unless Select is
-             on with something ticked, so the ordinary browse screen is unchanged. -->
-        <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-            android:id="@+id/fabDelete"
-            android:layout_width="wrap_content"
+        <!-- Persistent clickable lockout banner (GPS Sync / RTMP) -->
+        <TextView
+            android:id="@+id/lockBanner"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom|end"
-            android:layout_marginEnd="18dp"
-            android:layout_marginBottom="86dp"
-            android:text="@string/delete"
-            android:textColor="@color/osmo_on_accent"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_lock_gps"
+            android:foreground="@drawable/card_ripple"
+            android:lineSpacingExtra="2dp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:textColor="@color/osmo_accent"
+            android:textSize="12sp"
+            android:textStyle="bold"
             android:visibility="gone"
-            app:backgroundTint="@color/osmo_danger"
-            app:icon="@drawable/ic_delete"
-            app:iconTint="@color/osmo_on_accent" />
+            tools:text="GPS sync active with OsmoNano-5A31 · Tap to stop"
+            tools:visibility="visible" />
 
-        <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-            android:id="@+id/fabDownload"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom|end"
-            android:layout_margin="18dp"
-            android:text="@string/download"
-            android:textColor="@color/osmo_on_accent"
-            app:backgroundTint="@color/osmo_accent"
-            app:icon="@drawable/ic_download"
-            app:iconTint="@color/osmo_on_accent" />
-    </FrameLayout>
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="4dp">
+
+            <View
+                android:id="@+id/scanDot"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:background="@drawable/status_dot" />
+
+            <TextView
+                android:id="@+id/selectorHint"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="@string/auto_scanning"
+                android:textColor="@color/osmo_muted"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/cameraList"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="16dp"
+            android:scrollbarStyle="outsideOverlay"
+            android:scrollbars="vertical" />
+    </LinearLayout>
+
+    <!-- ===== SCREEN 2: CHOOSE MODE (device hub before joining Wi-Fi) ===== -->
+    <LinearLayout
+        android:id="@+id/deviceHubGroup"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/osmo_bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="8dp">
+
+            <ImageButton
+                android:id="@+id/btnHubBack"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/card_ripple"
+                android:contentDescription="@string/back_to_cameras"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="@color/osmo_ink" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="@string/choose_mode"
+                android:textColor="@color/osmo_ink"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btnHubOverflow"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/card_ripple"
+                android:contentDescription="@string/cd_more_options"
+                android:src="@drawable/ic_lucide_more_vert"
+                app:tint="@color/osmo_ink" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/hubLockBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_lock_gps"
+            android:foreground="@drawable/card_ripple"
+            android:lineSpacingExtra="2dp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:textColor="@color/osmo_accent"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="6dp">
+
+            <TextView
+                android:id="@+id/hubOfflineNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/bg_card_neutral"
+                android:lineSpacingExtra="2dp"
+                android:padding="12dp"
+                android:textColor="@color/osmo_muted"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <!-- Browse Media (equal-weight Flush-Slab card) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/hubBrowseCard"
+                android:layout_width="match_parent"
+                android:layout_height="70dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="@drawable/card_ripple"
+                app:cardBackgroundColor="@color/osmo_surface"
+                app:cardCornerRadius="6dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/osmo_track"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingEnd="12dp">
+
+                    <FrameLayout
+                        android:layout_width="68dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_slab_online">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_lucide_folder_open"
+                            app:tint="@color/white" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/mode_browse_title"
+                            android:textColor="@color/osmo_ink"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/mode_browse_desc"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_lucide_chevron_right"
+                        app:tint="@color/osmo_muted" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- GPS Sync -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/hubGpsCard"
+                android:layout_width="match_parent"
+                android:layout_height="70dp"
+                android:layout_marginTop="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="@drawable/card_ripple"
+                app:cardBackgroundColor="@color/osmo_surface"
+                app:cardCornerRadius="6dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/osmo_track"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingEnd="12dp">
+
+                    <FrameLayout
+                        android:layout_width="68dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_slab_online">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_lucide_map_pin"
+                            app:tint="@color/white" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/gps_sync"
+                            android:textColor="@color/osmo_ink"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/mode_gps_desc"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_lucide_chevron_right"
+                        app:tint="@color/osmo_muted" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- RTMP Livestream -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/hubRtmpCard"
+                android:layout_width="match_parent"
+                android:layout_height="70dp"
+                android:layout_marginTop="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="@drawable/card_ripple"
+                app:cardBackgroundColor="@color/osmo_surface"
+                app:cardCornerRadius="6dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/osmo_track"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingEnd="12dp">
+
+                    <FrameLayout
+                        android:layout_width="68dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_slab_online">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_lucide_radio"
+                            app:tint="@color/white" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/mode_rtmp_title"
+                            android:textColor="@color/osmo_ink"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/mode_rtmp_desc"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_lucide_chevron_right"
+                        app:tint="@color/osmo_muted" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+
+        <!-- Bottom-centered 3-row device footer -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="20dp">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_marginBottom="3dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_lucide_camera"
+                app:tint="@color/osmo_muted" />
+
+            <TextView
+                android:id="@+id/hubFooterModel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/osmo_muted"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                tools:text="Osmo Action 5 Pro" />
+
+            <TextView
+                android:id="@+id/hubFooterSsid"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="#6E7682"
+                android:textSize="11.5sp"
+                tools:text="OsmoAction5ProG" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- ===== SCREEN 3: 3-TAB HOME SHELL (Gallery · Queue · Info) ===== -->
+    <include layout="@layout/layout_home_tabs" />
 </FrameLayout>

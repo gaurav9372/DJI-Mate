@@ -12,6 +12,61 @@
     <string name="no">No</string>
     <string name="stop">Stop</string>
 
+    <!-- Setup Checklist (Screen 0) -->
+    <string name="setup_title">Before we scan</string>
+    <string name="setup_subtitle">Enable radios and permissions so DJI Mate can discover your DJI camera and transfer media locally.</string>
+    <string name="setup_progress_count">%1$d of 3 ready</string>
+    <string name="setup_progress_done">All set — ready to find cameras</string>
+    <string name="setup_continue">Continue</string>
+    <string name="setup_bt_title">Bluetooth</string>
+    <string name="setup_bt_off">Opens system toggle on Android 10+</string>
+    <string name="setup_bt_on">Enabled — ready to pair</string>
+    <string name="setup_wifi_title">Wi-Fi</string>
+    <string name="setup_wifi_off">Needed to browse &amp; download full-res files</string>
+    <string name="setup_wifi_on">Enabled — ready for transfer</string>
+    <string name="setup_perms_title">Nearby devices</string>
+    <string name="setup_perms_off">Permission for BT scan &amp; Wi-Fi</string>
+    <string name="setup_perms_on">Permission granted</string>
+    <string name="setup_pill_on">On</string>
+    <string name="setup_pill_off">Off</string>
+    <string name="setup_pill_allow">Allow</string>
+    <string name="setup_pill_allowed">Allowed</string>
+    <string name="setup_pill_turn_off">Turn off</string>
+    <string name="setup_vpn_active_title">VPN active</string>
+    <string name="setup_vpn_active_desc">Pause it so 192.168.2.1 isn\'t blocked</string>
+    <string name="setup_vpn_off_title">VPN</string>
+    <string name="setup_vpn_off_desc">Off — local Wi-Fi won\'t be blocked</string>
+
+    <!-- Choose Device (Screen 1) -->
+    <string name="choose_device">Choose Device</string>
+    <string name="auto_scanning">Auto-scanning</string>
+    <string name="searching_devices">Searching for nearby devices…</string>
+    <string name="section_new_devices">New Devices</string>
+    <string name="section_prev_connected">Previously Connected</string>
+    <string name="diagnostic_logs">Diagnostic logs</string>
+    <string name="about_app">About DJI Mate</string>
+    <string name="about_body">Fork of KonradIT/osmosis (MIT License) with Cinema Slate + Action Amber redesign.</string>
+    <string name="about_version_label">Version</string>
+    <string name="about_network_label">Network</string>
+    <string name="about_network_value">Local AP only (192.168.2.1)</string>
+    <string name="cd_refresh_devices">Refresh devices</string>
+    <string name="cd_more_options">More options</string>
+    <string name="signal_strong">Strong signal</string>
+    <string name="signal_good">Good signal</string>
+    <string name="signal_fair">Fair signal</string>
+    <string name="signal_weak">Weak signal</string>
+    <string name="signal_offline">Out of range</string>
+
+    <!-- Choose Mode (Screen 2) -->
+    <string name="choose_mode">Choose Mode</string>
+    <string name="mode_browse_title">Browse Media</string>
+    <string name="mode_browse_desc">Connect Wi-Fi to preview, trim &amp; download</string>
+    <string name="mode_gps_desc">Stream phone GPS to camera via Bluetooth</string>
+    <string name="mode_rtmp_title">RTMP Livestream</string>
+    <string name="mode_rtmp_desc">Stream live to YouTube, Twitch, or RTMP</string>
+    <string name="mode_offline_note">Power on %1$s nearby to browse media, sync GPS, or start a livestream.</string>
+    <string name="forget_camera">Forget camera</string>
+
     <!-- Camera selector -->
     <string name="cameras">Cameras</string>
     <string name="save_logs">Save logs</string>
@@ -77,6 +132,48 @@
     <string name="gps_notif_rec_no">no</string>
     <string name="gps_notif_healthy">healthy</string>
     <string name="gps_notif_not_healthy">not healthy</string>
+
+    <!-- 3-Tab Home Shell (Gallery / Queue / Info) -->
+    <string name="tab_gallery">Gallery</string>
+    <string name="tab_queue">Queue</string>
+    <string name="tab_info">Info</string>
+    <string name="select_all">Select all</string>
+    <string name="select_all_pending">Select all pending</string>
+    <string name="n_selected">%1$d selected</string>
+    <string name="downloaded_label">Downloaded</string>
+    <string name="clear_all">Clear all</string>
+    <string name="download_all">Download All</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="tools_section">Tools</string>
+    <string name="additional_info_section">Additional Info</string>
+    <string name="camera_ip_label">Camera IP</string>
+    <string name="connection_label">Connection</string>
+    <string name="connection_local_ap">Local AP only</string>
+    <string name="battery_label">Battery</string>
+    <string name="battery_charging_suffix"> · Charging</string>
+    <string name="queue_empty_title">Queue is empty</string>
+    <string name="queue_empty_desc">Select clips in Gallery or tap Download inside Preview to save them in full quality.</string>
+    <string name="browse_gallery">Browse Gallery</string>
+    <string name="filter_menu">Filter</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_date">Date</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_size">Size</string>
+    <string name="sort_duration">Duration</string>
+    <string name="reset_label">Reset</string>
+    <string name="show_n_items">Show %1$d items</string>
+    <string name="burst_skip_multiselect">Open burst to pick a frame</string>
+    <string name="queue_clip_count">%1$d clip(s)</string>
+    <string name="total_progress_pct">Total progress · %1$d%%</string>
+    <string name="total_size_label">Total: %1$s</string>
+    <string name="gallery_no_match_title">No matching clips</string>
+    <string name="gallery_no_match_desc">Try clearing active filters to view all clips on your camera.</string>
+    <string name="clear_filters">Clear filters</string>
+    <string name="downloading_in_bg">Downloading %1$d clip(s) in background</string>
+    <string name="logs_off_desc">Off — tap to save logs</string>
+    <string name="logs_on_desc">Recording session logs</string>
+    <string name="tools_gps_desc">Switches off Wi-Fi browse &amp; streams phone GPS</string>
+    <string name="tools_rtmp_desc">Stream %1$s live to RTMP</string>
 
     <!-- Gallery -->
     <string name="gallery_title">Gallery</string>
@@ -177,10 +274,10 @@
     <string name="fmt_bytes_b">%1$d B</string>
 
     <!-- Log sharing -->
-    <string name="share_logs_title">Share logs with Konrad?</string>
-    <string name="share_logs_chooser">Share logs with Konrad</string>
+    <string name="share_logs_title">Diagnostic logs saved</string>
+    <string name="share_logs_chooser">Share logs</string>
     <string name="share_logs_failed">Couldn\'t share logs: %1$s</string>
-    <string name="logs_email_subject">Osmosis logs — %1$s</string>
+    <string name="logs_email_subject">DJI Mate logs — %1$s</string>
 
     <!-- Media preview -->
     <string name="add_to_queue">Add to Queue</string>

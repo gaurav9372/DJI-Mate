@@ -63,15 +63,27 @@ class MediaPreviewActivity : AppCompatActivity() {
     private var scrubStartedForPath: String = ""
     private lateinit var photoView: ImageView
     private var photoZoom: PhotoZoom? = null
-    private lateinit var savedActions: View
+    private lateinit var topBar: View
+    private lateinit var pvTitle: TextView
+    private lateinit var btnShare: ImageButton
+    private lateinit var btnEdit: ImageButton
     /** Uri of the current item's saved copy, or null when it isn't in the gallery yet. */
     private var savedUri: android.net.Uri? = null
     private lateinit var spinner: ProgressBar
     private lateinit var statusText: TextView
     private lateinit var topInfo: TextView
-    private lateinit var btnQueue: Button
+    private lateinit var pvBtnDownload: View
+    private lateinit var pvIconDownload: ImageView
+    private lateinit var pvLabelDownload: TextView
+    private lateinit var pvBtnFav: View
+    private lateinit var pvIconFav: ImageView
+    private lateinit var pvLabelFav: TextView
     private lateinit var btnMarkIn: Button
     private lateinit var btnMarkOut: Button
+    private lateinit var btnTrimToggle: ImageButton
+    private lateinit var trimCard: View
+    private lateinit var trimReadout: TextView
+    private var trimOpen = false
     private lateinit var trimRow: View
     private lateinit var controls: View
     private lateinit var seekBar: HighlightSeekBar
@@ -139,7 +151,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         // The media itself is meant to run full-bleed under the bars; only the overlays get inset. The
         // insets are ADDED to each overlay's own layout padding, and the base padding is captured once
         // so re-dispatches (rotation, IME, bar show/hide) don't accumulate.
-        val topOverlays = listOf<View>(findViewById(R.id.topInfo), findViewById(R.id.savedActions))
+        val topOverlays = listOf<View>(findViewById(R.id.topBar))
         val bottomOverlays = listOf<View>(findViewById(R.id.controls))
         val basePadding = (topOverlays + bottomOverlays).associateWith {
             intArrayOf(it.paddingLeft, it.paddingTop, it.paddingRight, it.paddingBottom)
@@ -170,13 +182,25 @@ class MediaPreviewActivity : AppCompatActivity() {
         photoView = findViewById(R.id.photoView)
         spinner = findViewById(R.id.spinner)
         statusText = findViewById(R.id.statusText)
+        topBar = findViewById(R.id.topBar)
+        pvTitle = findViewById(R.id.pvTitle)
         topInfo = findViewById(R.id.topInfo)
-        savedActions = findViewById(R.id.savedActions)
-        findViewById<View>(R.id.btnShare).setOnClickListener { sendSavedCopy(Intent.ACTION_SEND) }
-        findViewById<View>(R.id.btnEdit).setOnClickListener { sendSavedCopy(Intent.ACTION_EDIT) }
-        btnQueue = findViewById(R.id.btnQueue)
+        btnShare = findViewById(R.id.btnShare)
+        btnEdit = findViewById(R.id.btnEdit)
+        findViewById<View>(R.id.btnPreviewBack).setOnClickListener { finish() }
+        btnShare.setOnClickListener { sendSavedCopy(Intent.ACTION_SEND) }
+        btnEdit.setOnClickListener { sendSavedCopy(Intent.ACTION_EDIT) }
+        pvBtnDownload = findViewById(R.id.pvBtnDownload)
+        pvIconDownload = findViewById(R.id.pvIconDownload)
+        pvLabelDownload = findViewById(R.id.pvLabelDownload)
+        pvBtnFav = findViewById(R.id.pvBtnFav)
+        pvIconFav = findViewById(R.id.pvIconFav)
+        pvLabelFav = findViewById(R.id.pvLabelFav)
         btnMarkIn = findViewById(R.id.btnMarkIn)
         btnMarkOut = findViewById(R.id.btnMarkOut)
+        btnTrimToggle = findViewById(R.id.btnTrimToggle)
+        trimCard = findViewById(R.id.trimCard)
+        trimReadout = findViewById(R.id.trimReadout)
         trimRow = findViewById(R.id.trimRow)
         controls = findViewById(R.id.controls)
         seekBar = findViewById(R.id.seekBar)
@@ -195,15 +219,43 @@ class MediaPreviewActivity : AppCompatActivity() {
         scrubImage = findViewById(R.id.scrubImage)
         scrubTime = findViewById(R.id.scrubTime)
 
-        // One-time wiring; the media itself is (re)loaded per item in loadCurrent().
         setupTrimListeners()
-        installSwipeAndTap()   // tap = toggle overlays; horizontal swipe = prev/next item
-        btnQueue.setOnClickListener {
+        installSwipeAndTap()
+        btnTrimToggle.setOnClickListener {
+            trimOpen = !trimOpen
+            updateTrimUi()
+        }
+        pvBtnDownload.setOnClickListener {
+            val alreadySaved = !hasTrim() && downloadedCache[currentCheckFile().name] == true
+            if (alreadySaved) return@setOnClickListener
             queued = !queued
             commitQueue()
             refreshQueueButton()
             if (queued) offerSidecar() else dropSidecar()
         }
+        pvBtnFav.setOnClickListener {
+            val prev = file.starred
+            val next = !prev
+            val target = file
+            val at = navIndex
+            file = file.copy(starred = next)
+            if (at in navItems.indices) {
+                navItems = navItems.toMutableList().also { it[at] = file }
+            }
+            refreshFavButton()
+            dev.konraditurbe.osmosis.net.PreviewNav.toggleFavorite?.invoke(target, next) { ok ->
+                if (!ok && !isFinishing && navIndex == at) {
+                    file = file.copy(starred = prev)
+                    if (at in navItems.indices) {
+                        navItems = navItems.toMutableList().also { it[at] = file }
+                    }
+                    refreshFavButton()
+                    toast(getString(R.string.favorite_failed))
+                }
+            }
+        }
+        findViewById<View>(R.id.pvBtnDelete).setOnClickListener { confirmPreviewDelete() }
+        findViewById<View>(R.id.pvBtnInfo).setOnClickListener { showClipInfoSheet() }
 
         navItems = dev.konraditurbe.osmosis.net.PreviewNav.items
         navIndex = intent.getIntExtra(EXTRA_POSITION, -1)
@@ -281,20 +333,19 @@ class MediaPreviewActivity : AppCompatActivity() {
         queued = dev.konraditurbe.osmosis.net.PreviewNav.isQueued?.invoke(file.path) ?: false
         val t = dev.konraditurbe.osmosis.net.PreviewNav.trimFor?.invoke(file.path)
         trimStartMs = t?.startMs ?: -1L; trimEndMs = t?.endMs ?: -1L
+        trimOpen = false
         resTag = null
 
         playerView.visibility = View.GONE
         photoView.visibility = View.GONE
         statusText.visibility = View.GONE
         spinner.visibility = ProgressBar.VISIBLE
-        // `controls` is the whole bottom overlay — it also holds the queue button and the burst strip,
-        // so it stays up for a still. Only [trimRow], the scrubber/transport/trim block inside it, is
-        // video-only. Hiding the container instead took "Add to Queue" down with it on every photo.
         trimRow.visibility = if (file.isVideo) View.VISIBLE else View.GONE
         controls.visibility = View.VISIBLE
-        topInfo.visibility = View.VISIBLE
+        topBar.visibility = View.VISIBLE
 
         renderTop()
+        refreshFavButton()
         updateTrimUi()
         refreshQueueButton()
 
@@ -332,6 +383,10 @@ class MediaPreviewActivity : AppCompatActivity() {
         sizeBytes = groupSizes.getOrNull(i)?.takeIf { it > 0 } ?: if (i == 0) file.sizeBytes else 0L,
         durationSec = groupDurations.getOrNull(i)?.takeIf { it > 0 } ?: file.durationSec,
         proxyPath = if (groupPaths[i] == file.path) file.proxyPath else null,
+        // Only the lead (frame 0) owns the manifest handle — never borrow it onto another burst frame.
+        handle = if (i == 0) file.handle else 0L,
+        cmdHandle = if (i == 0) file.cmdHandle else 0L,
+        fileIndex = if (i == 0) file.fileIndex else -1,
     )
 
     /** What is on screen, and what the queue button acts on: the selected group member, else the item. */
@@ -440,8 +495,142 @@ class MediaPreviewActivity : AppCompatActivity() {
 
     private fun queueLabel() = when {
         queued -> getString(R.string.remove_from_queue)
-        hasTrim() -> getString(R.string.add_to_queue_trimmed)
-        else -> getString(R.string.add_to_queue)
+        hasTrim() -> "Save trim"
+        else -> getString(R.string.download)
+    }
+
+    private fun refreshFavButton() {
+        val fav = file.starred
+        pvIconFav.setImageResource(if (fav) R.drawable.ic_lucide_heart_fill else R.drawable.ic_lucide_heart)
+        val color = ContextCompat.getColor(this, if (fav) R.color.osmo_danger else R.color.osmo_ink)
+        pvIconFav.imageTintList = android.content.res.ColorStateList.valueOf(color)
+        pvLabelFav.setTextColor(color)
+    }
+
+    private fun confirmPreviewDelete() {
+        val f = currentCheckFile()
+        val phoneUri = savedUriCache[f.name] ?: dev.konraditurbe.osmosis.net.MediaDownloader.downloadedUri(this, f)
+        if (!f.deletable && phoneUri == null) {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Cannot delete")
+                .setMessage("This file does not expose a deletable handle on this camera.")
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        val msg = when {
+            f.deletable && phoneUri != null ->
+                "${f.name} · ${humanSize(f.sizeBytes)}\n\nDelete from Camera permanently deletes it on the camera. Delete from Phone only removes the downloaded copy."
+            phoneUri != null ->
+                "${f.name} · ${humanSize(f.sizeBytes)}\n\nThis file cannot be deleted from the camera, but you can remove the downloaded copy from your phone."
+            else ->
+                "${f.name} · ${humanSize(f.sizeBytes)}\n\nThis permanently deletes the file on the camera. It cannot be undone."
+        }
+        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(if (f.deletable) R.string.delete_from_camera_title else R.string.delete)
+            .setMessage(msg)
+            .setNegativeButton(R.string.cancel, null)
+        if (phoneUri != null) {
+            builder.setNeutralButton("Delete from Phone") { _, _ ->
+                Thread {
+                    val rows = runCatching { contentResolver.delete(phoneUri, null, null) }.getOrDefault(0)
+                    main.post {
+                        if (rows > 0) {
+                            downloadedCache[f.name] = false
+                            savedUriCache[f.name] = null
+                            refreshQueueButton()
+                            toast("Deleted ${f.name} from phone")
+                        } else {
+                            toast("Could not delete from phone")
+                        }
+                    }
+                }.start()
+            }
+        }
+        if (f.deletable) {
+            builder.setPositiveButton(R.string.delete) { _, _ ->
+                val bridge = dev.konraditurbe.osmosis.net.PreviewNav.deleteFile
+                if (bridge == null) {
+                    toast(getString(R.string.not_connected))
+                    return@setPositiveButton
+                }
+                bridge.invoke(f) { ok ->
+                    if (ok && !isFinishing) finish()
+                }
+            }
+        }
+        val dlg = builder.show()
+        if (f.deletable) {
+            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                ?.setTextColor(ContextCompat.getColor(this, R.color.osmo_danger))
+        }
+        if (phoneUri != null) {
+            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)
+                ?.setTextColor(ContextCompat.getColor(this, R.color.osmo_accent))
+        }
+    }
+
+    private fun showClipInfoSheet() {
+        val f = currentCheckFile()
+        val dlg = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(this@MediaPreviewActivity, R.color.osmo_surface))
+            setPadding(px(20), px(18), px(20), px(24))
+        }
+        box.addView(TextView(this).apply {
+            text = "Clip %04d Details".format(f.seq)
+            setTextColor(ContextCompat.getColor(this@MediaPreviewActivity, R.color.osmo_ink))
+            textSize = 17f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        box.addView(TextView(this).apply {
+            text = f.name
+            setTextColor(ContextCompat.getColor(this@MediaPreviewActivity, R.color.osmo_muted))
+            textSize = 12f
+            setPadding(0, px(2), 0, px(12))
+        })
+        fun row(k: String, v: String) {
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundResource(R.drawable.bg_card_neutral)
+                setPadding(px(12), px(10), px(12), px(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = px(8) }
+            }
+            r.addView(TextView(this).apply {
+                text = k; textSize = 13f
+                setTextColor(ContextCompat.getColor(this@MediaPreviewActivity, R.color.osmo_muted))
+                layoutParams = LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            r.addView(TextView(this).apply {
+                text = v; textSize = 13f
+                setTextColor(ContextCompat.getColor(this@MediaPreviewActivity, R.color.osmo_ink))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            box.addView(r)
+        }
+        val resFps = listOfNotNull(resTag, f.resLabel).joinToString(" · ").ifBlank { "—" }
+        row("Resolution", resFps)
+        row("File size", if (f.sizeBytes > 0) humanSize(f.sizeBytes) else "—")
+        if (f.isVideo && f.durationSec > 0) row("Duration", mmss(f.durationSec * 1000L))
+        if (f.dateTaken.isNotBlank()) row("Date", f.dateTaken)
+        row("Status", if (downloadedCache[f.name] == true) "Saved in DCIM/DJI Mate" else "On camera only")
+        box.addView(com.google.android.material.button.MaterialButton(this).apply {
+            text = getString(android.R.string.ok)
+            isAllCaps = false
+            setTextColor(ContextCompat.getColor(this@MediaPreviewActivity, R.color.osmo_on_accent))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this@MediaPreviewActivity, R.color.osmo_accent))
+            cornerRadius = px(6)
+            layoutParams = LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, px(46)).apply { topMargin = px(6) }
+            setOnClickListener { dlg.dismiss() }
+        })
+        dlg.setContentView(box)
+        dlg.show()
     }
 
     // Name -> "already fully saved" — checked off the UI thread, cached (per burst frame / the single file).
@@ -472,15 +661,27 @@ class MediaPreviewActivity : AppCompatActivity() {
             }.start()
         }
         val alreadySaved = !hasTrim() && downloadedCache[name] == true
-        btnQueue.isEnabled = !alreadySaved
-        btnQueue.alpha = if (alreadySaved) 0.5f else 1f
-        btnQueue.text = if (alreadySaved) getString(R.string.already_downloaded) else queueLabel()
+        pvBtnDownload.isEnabled = !alreadySaved
+        pvBtnDownload.alpha = if (alreadySaved) 0.9f else 1f
+        val dlColor = ContextCompat.getColor(
+            this,
+            when {
+                alreadySaved -> R.color.osmo_green
+                queued -> R.color.osmo_muted
+                else -> R.color.osmo_accent
+            }
+        )
+        pvIconDownload.setImageResource(if (alreadySaved) R.drawable.ic_check else R.drawable.ic_download)
+        pvIconDownload.imageTintList = android.content.res.ColorStateList.valueOf(dlColor)
+        pvLabelDownload.setTextColor(dlColor)
+        pvLabelDownload.text = if (alreadySaved) getString(R.string.downloaded_label) else queueLabel()
 
-        // Share/Edit act on the saved copy, so they only exist once there is one — and they follow the
-        // title overlay, since a tap-to-hide should clear the frame completely.
+        // Share is always in the top bar (disabled until downloaded); Edit appears only when downloaded.
         savedUri = savedUriCache[name]
-        savedActions.visibility =
-            if (savedUri != null && topInfo.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+        val hasSaved = savedUri != null
+        btnShare.isEnabled = hasSaved
+        btnShare.alpha = if (hasSaved) 1f else 0.35f
+        btnEdit.visibility = if (hasSaved) View.VISIBLE else View.GONE
     }
 
     /**
@@ -557,9 +758,17 @@ class MediaPreviewActivity : AppCompatActivity() {
     }
 
     private fun updateTrimUi() {
+        trimCard.visibility = if (file.isVideo && trimOpen) View.VISIBLE else View.GONE
+        val trimColor = ContextCompat.getColor(this, if (trimOpen) R.color.osmo_accent else R.color.osmo_ink)
+        btnTrimToggle.imageTintList = android.content.res.ColorStateList.valueOf(trimColor)
+        btnTrimToggle.setBackgroundResource(if (trimOpen) R.drawable.bg_tab_pill_active else R.drawable.card_ripple)
         btnMarkIn.text = if (trimStartMs >= 0) "[ ${mmss(trimStartMs)}" else "["
         btnMarkOut.text = if (trimEndMs >= 0) "] ${mmss(trimEndMs)}" else "]"
-        refreshQueueButton()   // adding a trim re-enables the button even if the whole file is saved
+        trimReadout.text = if (hasTrim()) {
+            val durMs = trimEndMs - trimStartMs
+            "Slice: ${mmss(durMs)}"
+        } else "Set in & out points"
+        refreshQueueButton()
     }
 
     private fun mmss(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
@@ -621,7 +830,7 @@ class MediaPreviewActivity : AppCompatActivity() {
                 btnCapture.setImageResource(R.drawable.ic_check)
                 btnCapture.visibility = View.VISIBLE
                 main.postDelayed({
-                    btnCapture.setImageResource(R.drawable.ic_camera)
+                    btnCapture.setImageResource(R.drawable.ic_lucide_camera)
                     updatePlayIcon()
                 }, CAPTURE_OK_MS)
             }
@@ -632,9 +841,8 @@ class MediaPreviewActivity : AppCompatActivity() {
      *  The scrubber/transport/trim block is video-only, but the bar itself carries the queue button,
      *  so a photo gets it back on the second tap like everything else does. */
     private fun toggleControls() {
-        val show = topInfo.visibility != View.VISIBLE
-        topInfo.visibility = if (show) View.VISIBLE else View.GONE
-        savedActions.visibility = if (show && savedUri != null) View.VISIBLE else View.GONE
+        val show = topBar.visibility != View.VISIBLE
+        topBar.visibility = if (show) View.VISIBLE else View.GONE
         controls.visibility = if (show) View.VISIBLE else View.GONE
         trimRow.visibility = if (show && file.isVideo) View.VISIBLE else View.GONE
     }
@@ -654,12 +862,16 @@ class MediaPreviewActivity : AppCompatActivity() {
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 
-    /** id · date · <resolution>·<fps> — the 4-digit media ID (seq), not the raw filename. */
+    /** Clean top bar: title = Clip 0001; single-line subtitle = date · resolution · size (no 1/N counter). */
     private fun renderTop() {
-        val resFps = listOfNotNull(resTag, file.resLabel).joinToString("·").ifBlank { "—" }
-        val id = "%04d".format(file.seq)
-        val name = if (groupPaths.isNotEmpty()) "$id  (${selectedFrame + 1}/${groupPaths.size})" else id
-        topInfo.text = "$name   ·   ${file.dateTaken}   ·   $resFps"
+        val resFps = listOfNotNull(resTag, file.resLabel).joinToString(" · ")
+        pvTitle.text = "Clip %04d".format(file.seq)
+        val parts = listOfNotNull(
+            file.dateTaken.takeIf { it.isNotBlank() },
+            resFps.takeIf { it.isNotBlank() },
+            humanSize(shownFile().sizeBytes).takeIf { shownFile().sizeBytes > 0 },
+        )
+        topInfo.text = if (parts.isEmpty()) "—" else parts.joinToString(" · ")
     }
 
     /** Pull this video's highlight marks off-UI (DUML 0x02/0xff via the datalink bridge) and draw them

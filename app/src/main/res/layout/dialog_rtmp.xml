@@ -1,27 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- RTMP livestream form styled with Material 3 outlined inputs (view IDs preserved for MainActivity). -->
+<!-- RTMP livestream bottom sheet form with almost-sharp 5dp Material 3 outlined inputs. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:background="@color/osmo_surface">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="24dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="8dp">
+        android:paddingHorizontal="20dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="22dp">
+
+        <TextView
+            android:id="@+id/rtmpSheetTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/osmo_ink"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="14dp"
+            android:text="Configure your live stream network, bitrate, and stabilization."
+            android:textColor="@color/osmo_muted"
+            android:textSize="12.5sp" />
 
         <com.google.android.material.textfield.TextInputLayout
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="@string/rtmp_url_hint"
-            app:boxCornerRadiusBottomEnd="12dp"
-            app:boxCornerRadiusBottomStart="12dp"
-            app:boxCornerRadiusTopEnd="12dp"
-            app:boxCornerRadiusTopStart="12dp"
+            app:boxCornerRadiusBottomEnd="5dp"
+            app:boxCornerRadiusBottomStart="5dp"
+            app:boxCornerRadiusTopEnd="5dp"
+            app:boxCornerRadiusTopStart="5dp"
             app:boxStrokeColor="@color/osmo_accent">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -40,10 +58,10 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:hint="@string/rtmp_ssid_hint"
-            app:boxCornerRadiusBottomEnd="12dp"
-            app:boxCornerRadiusBottomStart="12dp"
-            app:boxCornerRadiusTopEnd="12dp"
-            app:boxCornerRadiusTopStart="12dp"
+            app:boxCornerRadiusBottomEnd="5dp"
+            app:boxCornerRadiusBottomStart="5dp"
+            app:boxCornerRadiusTopEnd="5dp"
+            app:boxCornerRadiusTopStart="5dp"
             app:boxStrokeColor="@color/osmo_accent">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -62,10 +80,10 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:hint="@string/rtmp_psk_hint"
-            app:boxCornerRadiusBottomEnd="12dp"
-            app:boxCornerRadiusBottomStart="12dp"
-            app:boxCornerRadiusTopEnd="12dp"
-            app:boxCornerRadiusTopStart="12dp"
+            app:boxCornerRadiusBottomEnd="5dp"
+            app:boxCornerRadiusBottomStart="5dp"
+            app:boxCornerRadiusTopEnd="5dp"
+            app:boxCornerRadiusTopStart="5dp"
             app:boxStrokeColor="@color/osmo_accent"
             app:endIconMode="password_toggle">
 
@@ -127,5 +145,22 @@
             android:layout_marginTop="4dp"
             android:backgroundTint="@color/osmo_muted"
             android:minHeight="44dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnRtmpStart"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_marginTop="16dp"
+            android:text="@string/rtmp_start_button"
+            android:textAllCaps="false"
+            android:textColor="@color/osmo_on_accent"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/osmo_accent"
+            app:cornerRadius="6dp"
+            app:icon="@drawable/ic_lucide_radio"
+            app:iconGravity="textStart"
+            app:iconSize="16dp"
+            app:iconTint="@color/osmo_on_accent" />
     </LinearLayout>
 </ScrollView>

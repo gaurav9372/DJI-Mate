@@ -7,16 +7,14 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import dev.konraditurbe.osmosis.R
 import dev.konraditurbe.osmosis.ble.CameraModel
 
 /**
- * One row in the camera selector: a saved or freshly-scanned camera. [inRange] drives the 📶/🚫
- * status; unsaved cameras (surfaced by the scan) get a NEW tag. [device] is the live scan result,
- * present only when the camera is in range — that's what a tap connects to.
+ * One discovered or saved camera row for **Choose Device**.
+ * [signalLevel] maps EMA-smoothed BLE RSSI to 0..4 vertical bars.
  */
 data class CamRow(
     val mac: String,
@@ -25,137 +23,116 @@ data class CamRow(
     val inRange: Boolean,
     val saved: Boolean,
     val device: BluetoothDevice?,
+    val signalLevel: Int = if (inRange) 3 else 0,
 )
 
-/**
- * The camera selector list. Swiping a row's card left reveals its actions on a [SwipeRevealLayout]:
- * an RTMP livestream on a streaming-capable camera in range, GPS sync on the models DJI's R-SDK
- * supports, Delete on a saved camera. A row with none of them doesn't swipe. At most one row is open at a time. Rows are
- * diffed by MAC, so the scan's frequent rebuilds leave an open or mid-drag row alone instead of
- * re-inflating it. While GPS sync or a livestream holds the camera's link the rows lock: dimmed and
- * unswipeable, except the streaming camera's, which stays bright under its LIVE tag.
- */
-class CameraListAdapter(private val actions: Actions) : RecyclerView.Adapter<CameraListAdapter.Holder>() {
+sealed class CamListItem {
+    data class Header(val title: String, val count: Int) : CamListItem()
+    data class Row(val row: CamRow) : CamListItem()
+}
 
-    interface Actions {
-        fun onTap(r: CamRow)
-        fun onLivestream(r: CamRow)
-        fun onGpsSync(r: CamRow)
-        fun onDelete(r: CamRow)
+/**
+ * Grouped Flush-Slab list for **Choose Device** (`New Devices` / `Previously Connected`).
+ * Cards stay monochrome (white icon when in range, muted when offline) with 4-level vertical BLE
+ * signal bars and a crisp chevron — tapping any card opens **Choose Mode**.
+ */
+class CameraListAdapter(
+    private val onTap: (CamRow) -> Unit,
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    private class HeaderHolder(v: View) : RecyclerView.ViewHolder(v) {
+        val label: TextView = v.findViewById(R.id.camSectionLabel)
+        val count: TextView = v.findViewById(R.id.camSectionCount)
     }
 
-    class Holder(v: View) : RecyclerView.ViewHolder(v) {
-        val swipe = v as SwipeRevealLayout
+    private class RowHolder(v: View) : RecyclerView.ViewHolder(v) {
         val card: View = v.findViewById(R.id.camCard)
+        val iconSlab: View = v.findViewById(R.id.camIconSlab)
+        val icon: ImageView = v.findViewById(R.id.camIcon)
         val text: View = v.findViewById(R.id.camText)
         val type: TextView = v.findViewById(R.id.camType)
         val name: TextView = v.findViewById(R.id.camName)
-        val tag: TextView = v.findViewById(R.id.camTag)
         val liveTag: TextView = v.findViewById(R.id.camLive)
         val status: ImageView = v.findViewById(R.id.camStatus)
-        val stream: View = v.findViewById(R.id.actionStream)
-        val gps: View = v.findViewById(R.id.actionGps)
-        val delete: View = v.findViewById(R.id.actionDelete)
+        val chevron: ImageView = v.findViewById(R.id.camChevron)
         var row: CamRow? = null
-        // The card's TalkBack actions, mirroring whichever tiles the row shows; 0 = not added.
-        var streamAction = 0
-        var gpsAction = 0
-        var deleteAction = 0
     }
 
-    private var rows: List<CamRow> = emptyList()
-    private var openMac: String? = null
+    private var items: List<CamListItem> = emptyList()
     private var list: RecyclerView? = null
 
-    /** While GPS sync or a livestream owns the BLE no row swipes open; a tap still reaches [Actions.onTap], which says why. */
     var locked = false
         set(value) {
+            if (field == value) return
             field = value
-            if (value) openMac = null
-            forEachHolder { applyLock(it) }
+            forEachRowHolder { applyLock(it) }
         }
 
-    /** The livestreaming camera's MAC: its row stays bright in the locked list and wears the LIVE tag. */
     var liveMac: String? = null
         set(value) {
+            if (field == value) return
             field = value
-            forEachHolder { applyLock(it) }
+            forEachRowHolder { applyLock(it) }
         }
 
-    fun submit(newRows: List<CamRow>) {
-        val old = rows
+    fun submit(newItems: List<CamListItem>) {
+        val old = items
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = old.size
-            override fun getNewListSize() = newRows.size
-            override fun areItemsTheSame(o: Int, n: Int) = old[o].mac == newRows[n].mac
-            override fun areContentsTheSame(o: Int, n: Int) = old[o] == newRows[n]
+            override fun getNewListSize() = newItems.size
+            override fun areItemsTheSame(o: Int, n: Int): Boolean {
+                val a = old[o]; val b = newItems[n]
+                return when {
+                    a is CamListItem.Header && b is CamListItem.Header -> a.title == b.title
+                    a is CamListItem.Row && b is CamListItem.Row -> a.row.mac == b.row.mac
+                    else -> false
+                }
+            }
+            override fun areContentsTheSame(o: Int, n: Int) = old[o] == newItems[n]
         })
-        rows = newRows
-        if (newRows.none { it.mac == openMac }) openMac = null
+        items = newItems
         diff.dispatchUpdatesTo(this)
     }
 
-    /** Close the open row, if any: on a scroll, and when the Delete dialog goes away. */
-    fun closeOpen() {
-        val mac = openMac ?: return
-        openMac = null
-        holderFor(mac)?.swipe?.close()
-    }
+    override fun getItemCount() = items.size
 
-    /** Slide the open row out of view, then run [then], which takes it out of the list. */
-    fun dismissOpen(then: () -> Unit) {
-        val h = openMac?.let(::holderFor)
-        openMac = null
-        if (h != null) h.swipe.dismiss(then) else then()
+    override fun getItemViewType(position: Int): Int = when (items[position]) {
+        is CamListItem.Header -> TYPE_HEADER
+        is CamListItem.Row -> TYPE_ROW
     }
-
-    override fun getItemCount() = rows.size
 
     override fun onAttachedToRecyclerView(rv: RecyclerView) { list = rv }
-
     override fun onDetachedFromRecyclerView(rv: RecyclerView) { list = null }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        val h = Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_camera, parent, false))
-        h.card.setOnClickListener {
-            val r = h.row ?: return@setOnClickListener
-            // With another row open, a tap elsewhere only closes it, like tapping outside a menu.
-            if (openMac != null) closeOpen() else actions.onTap(r)
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inf = LayoutInflater.from(parent.context)
+        return if (viewType == TYPE_HEADER) {
+            HeaderHolder(inf.inflate(R.layout.item_camera_header, parent, false))
+        } else {
+            val h = RowHolder(inf.inflate(R.layout.item_camera, parent, false))
+            h.card.setOnClickListener { h.row?.let(onTap) }
+            h
         }
-        h.stream.setOnClickListener {
-            val r = h.row ?: return@setOnClickListener
-            h.swipe.close()
-            actions.onLivestream(r)
-        }
-        h.gps.setOnClickListener {
-            val r = h.row ?: return@setOnClickListener
-            h.swipe.close()
-            actions.onGpsSync(r)
-        }
-        // Delete leaves the row open behind its confirm dialog, so it's plain which camera is going.
-        h.delete.setOnClickListener { h.row?.let(actions::onDelete) }
-        h.swipe.listener = object : SwipeRevealLayout.Listener {
-            override fun onSwipeStart() {
-                if (openMac != h.row?.mac) closeOpen()
-            }
-
-            override fun onOpenChanged(open: Boolean) {
-                val mac = h.row?.mac ?: return
-                if (open) openMac = mac else if (openMac == mac) openMac = null
-            }
-        }
-        return h
     }
 
-    override fun onBindViewHolder(h: Holder, position: Int) {
-        val r = rows[position]
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val item = items[position]) {
+            is CamListItem.Header -> {
+                val h = holder as HeaderHolder
+                h.label.text = item.title
+                h.count.text = item.count.toString()
+            }
+            is CamListItem.Row -> bindRow(holder as RowHolder, item.row)
+        }
+    }
+
+    private fun bindRow(h: RowHolder, r: CamRow) {
         val ctx = h.itemView.context
         h.row = r
         h.type.text = r.model.name
-        // An unverified model gets the flask after its name (compound drawable, sized to the 16sp row).
         if (!r.model.verified) {
             val d = ContextCompat.getDrawable(ctx, R.drawable.ic_unverified_model)!!.mutate()
-            val s = (16 * ctx.resources.displayMetrics.density).toInt()
+            val s = (15 * ctx.resources.displayMetrics.density).toInt()
             d.setBounds(0, 0, s, s)
             h.type.setCompoundDrawablesRelative(null, null, d, null)
             h.type.compoundDrawablePadding = (6 * ctx.resources.displayMetrics.density).toInt()
@@ -163,64 +140,61 @@ class CameraListAdapter(private val actions: Actions) : RecyclerView.Adapter<Cam
             h.type.setCompoundDrawablesRelative(null, null, null, null)
         }
         h.name.text = r.name ?: r.mac
-        h.status.setImageResource(if (r.inRange) R.drawable.ic_signal_in_range else R.drawable.ic_signal_out_of_range)
-        val statusColor = ContextCompat.getColor(ctx, if (r.inRange) R.color.osmo_green else R.color.osmo_muted)
-        h.status.imageTintList = android.content.res.ColorStateList.valueOf(statusColor)
-        h.tag.visibility = if (r.saved) View.GONE else View.VISIBLE
-        // Dim a camera that isn't in range by its content, not the whole card: a see-through card would
-        // show the swipe actions behind it.
+
+        h.iconSlab.setBackgroundResource(if (r.inRange) R.drawable.bg_slab_online else R.drawable.bg_slab_offline)
+        h.icon.imageTintList = android.content.res.ColorStateList.valueOf(
+            ContextCompat.getColor(ctx, if (r.inRange) R.color.white else R.color.osmo_muted)
+        )
+
+        val barsRes = when (if (r.inRange) r.signalLevel.coerceIn(1, 4) else 0) {
+            4 -> R.drawable.ic_signal_bars_4
+            3 -> R.drawable.ic_signal_bars_3
+            2 -> R.drawable.ic_signal_bars_2
+            1 -> R.drawable.ic_signal_bars_1
+            else -> R.drawable.ic_signal_bars_0
+        }
+        h.status.setImageResource(barsRes)
+        h.status.contentDescription = ctx.getString(
+            when (if (r.inRange) r.signalLevel else 0) {
+                4 -> R.string.signal_strong
+                3 -> R.string.signal_good
+                2 -> R.string.signal_fair
+                1 -> R.string.signal_weak
+                else -> R.string.signal_offline
+            }
+        )
+
+        // Dim content on offline cameras, but keep the chevron crisp so users know they can tap to Forget.
         val dim = if (r.inRange) 1f else 0.5f
+        h.icon.alpha = dim
         h.text.alpha = dim
         h.status.alpha = dim
-        // A livestream only on the models that stream, and with the camera in range (it pairs and joins
-        // the stream's network itself); GPS sync only where the R-SDK supports the model (never an
-        // Xtra); Delete only for a saved camera, since an unsaved one has nothing to delete.
-        val canStream = r.model.livestream && r.device != null
-        h.stream.visibility = if (canStream) View.VISIBLE else View.GONE
-        h.gps.visibility = if (r.model.gpsSync) View.VISIBLE else View.GONE
-        h.delete.visibility = if (r.saved) View.VISIBLE else View.GONE
-        // TalkBack can't drag the card, so the same actions sit on the card itself.
-        h.streamAction = syncAction(h, h.streamAction, canStream, R.string.rtmp_start, actions::onLivestream)
-        h.gpsAction = syncAction(h, h.gpsAction, r.model.gpsSync, R.string.gps_sync, actions::onGpsSync)
-        h.deleteAction = syncAction(h, h.deleteAction, r.saved, R.string.delete, actions::onDelete)
+        h.chevron.alpha = 1f
         applyLock(h)
-        if (!h.swipe.isDragging) h.swipe.snap(open = r.mac == openMac)
     }
 
-    /** A locked row doesn't swipe and sits dimmed, except the live camera's, which keeps its LIVE tag lit. */
-    private fun applyLock(h: Holder) {
+    private fun applyLock(h: RowHolder) {
         val live = liveMac != null && h.row?.mac == liveMac
-        h.swipe.swipeEnabled = !locked
         h.card.alpha = if (locked && !live) LOCKED_ALPHA else 1f
         h.liveTag.visibility = if (live) View.VISIBLE else View.GONE
     }
 
-    /** Add or remove one of the card's TalkBack actions to match [wanted]; returns its id, 0 if absent. */
-    private fun syncAction(h: Holder, id: Int, wanted: Boolean, label: Int, run: (CamRow) -> Unit): Int = when {
-        wanted && id == 0 ->
-            ViewCompat.addAccessibilityAction(h.card, h.itemView.context.getString(label)) { _, _ ->
-                h.row?.let(run)
-                true
-            }
-        !wanted && id != 0 -> {
-            ViewCompat.removeAccessibilityAction(h.card, id)
-            0
-        }
-        else -> id
-    }
-
-    private fun holderFor(mac: String): Holder? {
-        val i = rows.indexOfFirst { it.mac == mac }
-        return if (i < 0) null else list?.findViewHolderForAdapterPosition(i) as? Holder
-    }
-
-    private fun forEachHolder(f: (Holder) -> Unit) {
+    private fun forEachRowHolder(f: (RowHolder) -> Unit) {
         val rv = list ?: return
-        for (i in 0 until rv.childCount) (rv.getChildViewHolder(rv.getChildAt(i)) as? Holder)?.let(f)
+        for (i in 0 until rv.childCount) (rv.getChildViewHolder(rv.getChildAt(i)) as? RowHolder)?.let(f)
     }
 
-    private companion object {
-        /** A locked row's opacity, matching the selector's other locked controls. */
-        const val LOCKED_ALPHA = 0.4f
+    companion object {
+        private const val TYPE_HEADER = 0
+        private const val TYPE_ROW = 1
+        private const val LOCKED_ALPHA = 0.45f
+
+        /** Map BLE RSSI (dBm) to 1..4 vertical bars matching UX_SPEC.md. */
+        fun rssiToLevel(rssi: Int): Int = when {
+            rssi >= -60 -> 4
+            rssi >= -72 -> 3
+            rssi >= -84 -> 2
+            else -> 1
+        }
     }
 }

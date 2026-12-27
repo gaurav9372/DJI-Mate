@@ -45,17 +45,21 @@ class MediaDownloader(
 
     private val prefs get() = context.getSharedPreferences("osmosis_dl", Context.MODE_PRIVATE)
 
-    fun run(jobs: List<Job>, p: Progress) {
+    fun run(jobs: List<Job>, p: Progress, shouldCancel: () -> Boolean = { false }) {
         val sizes = jobs.map { estimateBytes(it) }
         p.onStart(jobs.size, sizes.sum())
         var overallBase = 0L
         var saved = 0; var skipped = 0; var failed = 0
         for ((i, job) in jobs.withIndex()) {
+            if (shouldCancel()) {
+                log("download cancelled before ${displayName(job)} (remaining items stay resumable)")
+                break
+            }
             val sz = sizes[i]
             p.onFileStart(i, displayName(job), sz)
             val tick = { done: Long -> p.onTick(done, overallBase + done) }
             val r = if (job.trim != null) downloadTrimmed(job.file, job.trim, tick)
-            else downloadOne(job.file, sz, tick)
+            else downloadOne(job.file, sz, shouldCancel, tick)
             when (r) {
                 Result.SAVED -> saved++
                 Result.SKIPPED -> skipped++
@@ -63,6 +67,7 @@ class MediaDownloader(
             }
             p.onFileDone(i, r != Result.FAILED)
             overallBase += sz
+            if (shouldCancel()) break
         }
         p.onComplete(saved, skipped, failed)
     }
@@ -85,7 +90,7 @@ class MediaDownloader(
 
     // ---- whole-file download (resumable) ------------------------------------
 
-    private fun downloadOne(f: CameraFile, remote: Long, tick: (Long) -> Unit): Result {
+    private fun downloadOne(f: CameraFile, remote: Long, shouldCancel: () -> Boolean, tick: (Long) -> Unit): Result {
         val resolver = context.contentResolver
         val key = "dl_" + f.path
 
@@ -164,6 +169,10 @@ class MediaDownloader(
             if (after > offset) barren = 0 else barren++
             if (barren >= MAX_BARREN || attempt >= MAX_RESUMES) {
                 log("paused ${f.name} at ${after / 1_000_000} MB (will resume on next Download)")
+                return Result.FAILED
+            }
+            if (shouldCancel()) {
+                log("cancelled ${f.name} at ${after / 1_000_000} MB (will resume on next Download)")
                 return Result.FAILED
             }
             attempt++
@@ -349,6 +358,27 @@ class MediaDownloader(
                         if (c.moveToFirst()) ContentUris.withAppendedId(collection, c.getLong(0)) else null
                     }
             }.getOrNull()
+        }
+
+        /** Bulk MediaStore lookup: returns all completed display names saved in our folders in 3 queries
+         *  total (instead of 1 IPC query per file). */
+        fun downloadedNamesSet(context: Context): Triple<Set<String>, Set<String>, Set<String>> {
+            fun queryFolder(collection: Uri, relPath: String): Set<String> {
+                val out = HashSet<String>()
+                val proj = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sel = "${MediaStore.MediaColumns.IS_PENDING}=0 AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+                runCatching {
+                    context.contentResolver.query(collection, proj, sel, arrayOf("$relPath%"), null)?.use { c ->
+                        val col = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                        while (c.moveToNext()) if (col >= 0) c.getString(col)?.let { out.add(it) }
+                    }
+                }
+                return out
+            }
+            val videos = queryFolder(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MEDIA_DIR)
+            val images = queryFolder(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MEDIA_DIR)
+            val downloads = queryFolder(MediaStore.Downloads.EXTERNAL_CONTENT_URI, DOWNLOAD_DIR)
+            return Triple(videos, images, downloads)
         }
 
         /** MIME for a saved copy, matching what the download wrote (see [collectionFor]). */

@@ -16,7 +16,7 @@
         <item name="strokeWidth">1dp</item>
         <item name="iconTint">@color/filter_chip_text</item>
         <item name="rippleColor">#26FF9F2E</item>
-        <item name="cornerRadius">20dp</item>
+        <item name="cornerRadius">5dp</item>
     </style>
 
     <!-- A tile in a camera row's swipe menu (item_camera): icon over label. -->
