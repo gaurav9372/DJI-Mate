@@ -1,16 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Date section header — spans the full grid width (GridLayoutManager span lookup). -->
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/headerLabel"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
     android:paddingHorizontal="8dp"
     android:paddingTop="14dp"
-    android:paddingBottom="6dp"
-    android:textAllCaps="true"
-    android:textColor="?attr/colorOnSurfaceVariant"
-    android:textSize="12sp"
-    android:textStyle="bold"
-    android:letterSpacing="0.06"
-    tools:text="30 JUL 2026"
-    xmlns:tools="http://schemas.android.com/tools" />
+    android:paddingBottom="6dp">
+
+    <FrameLayout
+        android:id="@+id/headerCheck"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginEnd="8dp"
+        android:background="@drawable/bg_select_ring"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/headerCheckIcon"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_check"
+            android:visibility="gone"
+            app:tint="@color/osmo_on_accent" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/headerLabel"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:letterSpacing="0.06"
+        android:textAllCaps="true"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        tools:text="30 JUL 2026" />
+</LinearLayout>

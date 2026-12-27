@@ -396,13 +396,23 @@ class MediaGridAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = rows[position]) {
-            is Row.Header -> (holder as HeaderVH).label.text = row.label
+            is Row.Header -> bindHeader(holder as HeaderVH, position, row.label)
             is Row.Item -> (holder as ItemVH).bind(row.file)
         }
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
-        if (payloads.isEmpty() || holder !is ItemVH) {
+        if (payloads.isEmpty()) {
+            super.onBindViewHolder(holder, position, payloads)
+            return
+        }
+        if (holder is HeaderVH) {
+            val row = rows.getOrNull(position) as? Row.Header ?: return
+            if (payloads.contains(PAYLOAD_SELECTION)) bindHeaderSelection(holder, position)
+            else bindHeader(holder, position, row.label)
+            return
+        }
+        if (holder !is ItemVH) {
             super.onBindViewHolder(holder, position, payloads)
             return
         }
@@ -416,7 +426,72 @@ class MediaGridAdapter(
         }
     }
 
+    private fun sectionItems(headerPos: Int): List<CameraFile> {
+        val out = ArrayList<CameraFile>()
+        for (i in (headerPos + 1) until rows.size) {
+            when (val r = rows[i]) {
+                is Row.Header -> break
+                is Row.Item -> if (!r.file.isBurst) out.add(r.file)
+            }
+        }
+        return out
+    }
+
+    private fun sectionHeaderIndexFor(itemPos: Int): Int {
+        for (i in itemPos - 1 downTo 0) {
+            if (rows[i] is Row.Header) return i
+        }
+        return -1
+    }
+
+    private fun bindHeader(holder: HeaderVH, position: Int, label: String) {
+        holder.label.text = label
+        bindHeaderSelection(holder, position)
+        holder.itemView.setOnClickListener {
+            if (!selectMode) return@setOnClickListener
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION) toggleSectionSelect(pos)
+        }
+    }
+
+    private fun bindHeaderSelection(holder: HeaderVH, position: Int) {
+        val items = sectionItems(position)
+        val show = selectMode && items.isNotEmpty()
+        holder.check.visibility = if (show) View.VISIBLE else View.GONE
+        holder.itemView.isClickable = show
+        if (!show) return
+        val allSelected = items.all { it.path in multiSelected }
+        holder.check.setBackgroundResource(if (allSelected) R.drawable.bg_select_ring_checked else R.drawable.bg_select_ring)
+        holder.checkIcon.visibility = if (allSelected) View.VISIBLE else View.GONE
+    }
+
+    private fun toggleSectionSelect(headerPos: Int) {
+        val items = sectionItems(headerPos)
+        if (items.isEmpty()) return
+        val allSelected = items.all { it.path in multiSelected }
+        if (allSelected) {
+            for (f in items) multiSelected.remove(f.path)
+            if (multiSelected.isEmpty()) {
+                selectMode = false
+                notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
+                onSelectionChanged?.invoke()
+                return
+            }
+        } else {
+            for (f in items) multiSelected.add(f.path)
+        }
+        // Refresh this header and all its child rows in-place.
+        notifyItemChanged(headerPos, PAYLOAD_SELECTION)
+        for (i in (headerPos + 1) until rows.size) {
+            if (rows[i] is Row.Header) break
+            notifyItemChanged(i, PAYLOAD_SELECTION)
+        }
+        onSelectionChanged?.invoke()
+    }
+
     private class HeaderVH(v: View) : RecyclerView.ViewHolder(v) {
+        val check: View = v.findViewById(R.id.headerCheck)
+        val checkIcon: ImageView = v.findViewById(R.id.headerCheckIcon)
         val label: TextView = v.findViewById(R.id.headerLabel)
     }
 
@@ -549,7 +624,12 @@ class MediaGridAdapter(
             selectMode = false
             notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
         } else {
-            rowIndexOfPath(f.path).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_SELECTION) }
+            val idx = rowIndexOfPath(f.path)
+            if (idx >= 0) {
+                notifyItemChanged(idx, PAYLOAD_SELECTION)
+                val hdr = sectionHeaderIndexFor(idx)
+                if (hdr >= 0) notifyItemChanged(hdr, PAYLOAD_SELECTION)
+            }
         }
         onSelectionChanged?.invoke()
     }
