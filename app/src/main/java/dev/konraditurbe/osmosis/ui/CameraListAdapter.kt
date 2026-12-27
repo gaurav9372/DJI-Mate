@@ -164,6 +164,8 @@ class CameraListAdapter(private val actions: Actions) : RecyclerView.Adapter<Cam
         }
         h.name.text = r.name ?: r.mac
         h.status.setImageResource(if (r.inRange) R.drawable.ic_signal_in_range else R.drawable.ic_signal_out_of_range)
+        val statusColor = ContextCompat.getColor(ctx, if (r.inRange) R.color.osmo_green else R.color.osmo_muted)
+        h.status.imageTintList = android.content.res.ColorStateList.valueOf(statusColor)
         h.tag.visibility = if (r.saved) View.GONE else View.VISIBLE
         // Dim a camera that isn't in range by its content, not the whole card: a see-through card would
         // show the swipe actions behind it.

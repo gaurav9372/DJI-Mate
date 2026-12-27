@@ -320,9 +320,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                 }
             }
         })
-        // Keep the screen on: the WifiNetworkSpecifier consent dialog is dismissed if the display
-        // sleeps, which aborts the join.
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Screen stays on only while connecting/joining Wi-Fi or actively downloading (see updateKeepScreenOn).
         grid = findViewById(R.id.grid)
         overallBar = findViewById(R.id.overallBar)
         fileBar = findViewById(R.id.fileBar)
@@ -1011,7 +1009,23 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         }
     }
 
-    private fun switchToGrid() { selectorGroup.visibility = View.GONE; gridGroup.visibility = View.VISIBLE }
+    private fun updateKeepScreenOn() {
+        val keepOn = connecting || downloadRunning || (offloadMode && !wifiUp)
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (keepOn) window.addFlags(flag) else window.clearFlags(flag)
+    }
+
+    private fun switchToGrid() {
+        if (gridGroup.visibility != View.VISIBLE) {
+            androidx.transition.TransitionManager.beginDelayedTransition(
+                findViewById(R.id.mainRoot),
+                androidx.transition.Fade().setDuration(200L),
+            )
+        }
+        selectorGroup.visibility = View.GONE
+        gridGroup.visibility = View.VISIBLE
+        updateKeepScreenOn()
+    }
 
     private fun switchToSelector() {
         // Returning to the overview must fully release the current camera — GATT, datalink, WiFi binding,
@@ -1019,8 +1033,15 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         // camera from re-advertising ("not available" on rescan) and wedged the next camera's connect on
         // its first GATT step. teardownOffload is null-safe/idempotent, so redundant callers are fine.
         teardownOffload()
+        if (selectorGroup.visibility != View.VISIBLE) {
+            androidx.transition.TransitionManager.beginDelayedTransition(
+                findViewById(R.id.mainRoot),
+                androidx.transition.Fade().setDuration(180L),
+            )
+        }
         gridGroup.visibility = View.GONE
         selectorGroup.visibility = View.VISIBLE
+        updateKeepScreenOn()
         startCameraScan(select = true)
     }
 
@@ -1896,15 +1917,30 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
      * 100 completes and hides (the grid takes over).
      */
     private fun setConnectProgress(pct: Int) = main.post {
-        // INVISIBLE, never GONE: the bar's row stays reserved so showing/hiding it doesn't shift the list.
+        // Collapse dead space when idle; smoothly animate in/out when connecting.
+        val parent = connectBar.parent as? android.view.ViewGroup
         when {
-            pct <= 0 -> connectBar.visibility = View.INVISIBLE
-            pct >= 100 -> { connectBar.setProgressCompat(100, true); connectBar.visibility = View.INVISIBLE }
+            pct <= 0 -> if (connectBar.visibility != View.GONE) {
+                parent?.let { androidx.transition.TransitionManager.beginDelayedTransition(it) }
+                connectBar.visibility = View.GONE
+            }
+            pct >= 100 -> {
+                connectBar.setProgressCompat(100, true)
+                if (connectBar.visibility != View.GONE) {
+                    parent?.let { androidx.transition.TransitionManager.beginDelayedTransition(it) }
+                    connectBar.visibility = View.GONE
+                }
+            }
             else -> {
-                if (connectBar.visibility != View.VISIBLE) { connectBar.visibility = View.VISIBLE; connectBar.progress = 0 }
+                if (connectBar.visibility != View.VISIBLE) {
+                    parent?.let { androidx.transition.TransitionManager.beginDelayedTransition(it) }
+                    connectBar.visibility = View.VISIBLE
+                    connectBar.progress = 0
+                }
                 connectBar.setProgressCompat(pct, true)
             }
         }
+        updateKeepScreenOn()
     }
 
     /** Open the full-screen preview for the tapped cell; queue changes flow back via the launcher. For a
@@ -2133,6 +2169,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             override fun onStart(totalFiles: Int, tb: Long) {
                 totalBytes = tb; count = totalFiles
                 main.post {
+                    (progressArea.parent as? android.view.ViewGroup)?.let {
+                        androidx.transition.TransitionManager.beginDelayedTransition(it)
+                    }
                     progressArea.visibility = View.VISIBLE
                     overallText.text = getString(R.string.overall_progress_bytes, totalFiles, fmtBytes(tb))
                     overallBar.progress = 0; fileBar.progress = 0
@@ -2168,12 +2207,18 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                     overallBar.progress = 100
                     overallText.text = getString(R.string.download_done, saved, skipped, failed)
                     fileText.text = ""
-                    main.postDelayed({ progressArea.visibility = View.INVISIBLE }, 3000)
+                    main.postDelayed({
+                        (progressArea.parent as? android.view.ViewGroup)?.let {
+                            androidx.transition.TransitionManager.beginDelayedTransition(it)
+                        }
+                        progressArea.visibility = View.GONE
+                    }, 3000)
                 }
                 logLine("DONE: $saved saved, $skipped skipped, $failed failed")
             }
         }
         downloadRunning = true
+        updateKeepScreenOn()
         updateDownloadFab()
         Thread {
             try {
@@ -2183,6 +2228,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                 // the guard on and leave Download dead for the rest of the session.
                 main.post {
                     downloadRunning = false
+                    updateKeepScreenOn()
                     updateDownloadFab()
                     maybeResumeAfterRejoin()
                 }

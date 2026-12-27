@@ -1,61 +1,176 @@
 package dev.konraditurbe.osmosis.net
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.LruCache
+import android.content.Context
 import android.widget.ImageView
-import java.util.concurrent.Executors
+import coil.Coil
+import coil.ImageLoader as CoilImageLoader
+import coil.decode.DataSource
+import coil.decode.ImageSource
+import coil.disk.DiskCache
+import coil.fetch.FetchResult
+import coil.fetch.Fetcher
+import coil.fetch.SourceResult
+import coil.key.Keyer
+import coil.memory.MemoryCache
+import coil.request.ImageRequest
+import coil.request.Options
+import coil.util.CoilUtils
+import dev.konraditurbe.osmosis.core.CameraFile
+import dev.konraditurbe.osmosis.core.EmbeddedJpeg
+import okio.Buffer
 
 /**
- * Minimal async thumbnail loader (no third-party image lib). Fetches a thumbnail over HTTP, decodes it,
- * caches it, and sets it on the target ImageView (recycling-safe via tag).
+ * Thumbnail loader backed by **Coil** with a custom [Fetcher] that delegates to our [HttpClient].
  *
- * Everything runs over HTTP on a small pool, so a gridful of cells loads in parallel. Two shapes:
- *  - a **file** of its own — a camera's `.scr`/`.thm`, or a DCF device's `file_subtype=1`;
- *  - the thumbnail **inside** the original, for a still on a DCF device, which has no rendition of its
- *    own; marked with [EXIF_THUMB][dev.konraditurbe.osmosis.core.CameraFile.EXIF_THUMB] and read from a
- *    ranged request for the file's first 64 kB.
- *
- * On the first decode failure it logs the leading bytes so an unknown format can be identified.
+ * Delegating through [HttpClient] preserves Android's `bindProcessToNetwork` routing to the
+ * camera AP (`192.168.2.1`), the `.scr` → `.thm` fallback, and DCF [CameraFile.EXIF_THUMB] header
+ * range-fetches — while Coil adds automatic downsampling, bitmap pooling, memory + disk caching,
+ * request cancellation on RecyclerView scroll/recycle, and smooth crossfade transitions.
  */
 class ImageLoader(private val http: HttpClient, private val log: (String) -> Unit) {
-    private val exec = Executors.newFixedThreadPool(4)
-    private val cache = LruCache<String, Bitmap>(96)
     @Volatile private var loggedFailure = false
 
     fun load(thumbUrlPath: String, view: ImageView) {
-        view.tag = thumbUrlPath
-        if (thumbUrlPath.isEmpty()) { view.setImageBitmap(null); return }
-        cache.get(thumbUrlPath)?.let { view.setImageBitmap(it); return }
-        view.setImageBitmap(null)
-        exec.submit {
-            // Derived path is a `.scr` screennail (videos). Photos have a `.thm` instead, so if the
-            // `.scr` isn't there, fall back to `.thm` before giving up — the camera lists one or the
-            // other, never both. Only the first view of such a file pays the extra request; the decoded
-            // bitmap caches under the original key.
-            val exif = dev.konraditurbe.osmosis.core.CameraFile.EXIF_THUMB
-            var bytes = if (thumbUrlPath.startsWith(exif)) {
-                http.getRange(thumbUrlPath.removePrefix(exif), 0,
-                    (dev.konraditurbe.osmosis.core.EmbeddedJpeg.HEAD_BYTES - 1).toLong())
-                    ?.let { dev.konraditurbe.osmosis.core.EmbeddedJpeg.fromHeader(it) }
-            } else {
-                http.getBytes(thumbUrlPath)
-            }
-            if (bytes == null && thumbUrlPath.endsWith(".scr")) {
-                bytes = http.getBytes(thumbUrlPath.removeSuffix(".scr") + ".thm")
-            }
-            val bmp = bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
-            if (bmp == null && bytes != null && !loggedFailure) {
-                loggedFailure = true
-                val head = bytes.take(16).joinToString("") { "%02x".format(it) }
-                log("thumb: ${bytes.size}B did not decode; head=$head (path=$thumbUrlPath)")
-            }
-            if (bmp != null) {
-                cache.put(thumbUrlPath, bmp)
-                view.post { if (view.tag == thumbUrlPath) view.setImageBitmap(bmp) }
-            }
+        val ctx = view.context.applicationContext
+        if (thumbUrlPath.isEmpty()) {
+            CoilUtils.dispose(view)
+            view.setImageDrawable(null)
+            return
+        }
+        val req = ImageRequest.Builder(ctx)
+            .data(CameraThumbRequest(http, thumbUrlPath, ::logDecodeFailure))
+            .memoryCacheKey(thumbUrlPath)
+            .diskCacheKey(thumbUrlPath)
+            .crossfade(160)
+            .target(view)
+            .build()
+        ensureCoil(ctx).enqueue(req)
+    }
+
+    /** Coil automatically cancels requests when targets are recycled/detached; keep this safe no-op. */
+    fun shutdown() = Unit
+
+    private fun logDecodeFailure(msg: String) {
+        if (!loggedFailure) {
+            loggedFailure = true
+            log(msg)
         }
     }
 
-    fun shutdown() = exec.shutdownNow()
+    private data class CameraThumbRequest(
+        val http: HttpClient,
+        val thumbUrlPath: String,
+        val onFailure: (String) -> Unit,
+    )
+
+    private class CameraThumbKeyer : Keyer<CameraThumbRequest> {
+        override fun key(data: CameraThumbRequest, options: Options): String = data.thumbUrlPath
+    }
+
+    private class CameraThumbFetcher(
+        private val data: CameraThumbRequest,
+        private val options: Options,
+        private val diskCache: DiskCache?,
+    ) : Fetcher {
+        override suspend fun fetch(): FetchResult? {
+            val path = data.thumbUrlPath
+            // 1. Check Coil's disk cache first so re-scrolling or reopening skips the slow camera Wi-Fi.
+            diskCache?.openSnapshot(path)?.use { snapshot ->
+                val cached = snapshot.data.toFile().readBytes()
+                if (cached.isNotEmpty()) {
+                    return SourceResult(
+                        source = ImageSource(Buffer().write(cached), options.context),
+                        mimeType = "image/jpeg",
+                        dataSource = DataSource.DISK,
+                    )
+                }
+            }
+
+            // 2. Fetch over our process-bound HttpClient.
+            val exif = CameraFile.EXIF_THUMB
+            var bytes = if (path.startsWith(exif)) {
+                data.http.getRange(
+                    path.removePrefix(exif),
+                    0,
+                    (EmbeddedJpeg.HEAD_BYTES - 1).toLong(),
+                )?.let { EmbeddedJpeg.fromHeader(it) }
+            } else {
+                data.http.getBytes(path)
+            }
+            if (bytes == null && path.endsWith(".scr")) {
+                bytes = data.http.getBytes(path.removeSuffix(".scr") + ".thm")
+            }
+            if (bytes == null || bytes.isEmpty()) return null
+
+            val looksLikeImage = bytes.size >= 4 && (
+                (bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()) || // JPEG
+                    (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()) // PNG
+                )
+            if (!looksLikeImage) {
+                val head = bytes.take(16).joinToString("") { "%02x".format(it) }
+                data.onFailure("thumb: ${bytes.size}B did not decode; head=$head (path=$path)")
+            } else {
+                // 3. Persist valid thumbnails to Coil's disk cache.
+                runCatching {
+                    diskCache?.openEditor(path)?.let { editor ->
+                        try {
+                            editor.data.toFile().writeBytes(bytes)
+                            editor.commit()
+                        } catch (_: Throwable) {
+                            editor.abort()
+                        }
+                    }
+                }
+            }
+
+            val buf = Buffer().write(bytes)
+            return SourceResult(
+                source = ImageSource(buf, options.context),
+                mimeType = "image/jpeg",
+                dataSource = DataSource.NETWORK,
+            )
+        }
+
+        class Factory : Fetcher.Factory<CameraThumbRequest> {
+            override fun create(
+                data: CameraThumbRequest,
+                options: Options,
+                imageLoader: CoilImageLoader,
+            ): Fetcher = CameraThumbFetcher(data, options, imageLoader.diskCache)
+        }
+    }
+
+    companion object {
+        @Volatile private var coilInstance: CoilImageLoader? = null
+
+        /** App-wide Coil singleton so memory and disk caches are shared across gallery & preview. */
+        fun ensureCoil(context: Context): CoilImageLoader {
+            coilInstance?.let { return it }
+            return synchronized(this) {
+                coilInstance ?: CoilImageLoader.Builder(context.applicationContext)
+                    .components {
+                        add(CameraThumbKeyer())
+                        add(CameraThumbFetcher.Factory())
+                    }
+                    .memoryCache {
+                        MemoryCache.Builder(context.applicationContext)
+                            .maxSizePercent(0.25)
+                            .build()
+                    }
+                    .diskCache {
+                        DiskCache.Builder()
+                            .directory(context.applicationContext.cacheDir.resolve("thumb_cache"))
+                            .maxSizeBytes(64L * 1024 * 1024)
+                            .build()
+                    }
+                    .respectCacheHeaders(false)
+                    .crossfade(true)
+                    .build()
+                    .also {
+                        coilInstance = it
+                        Coil.setImageLoader(it)
+                    }
+            }
+        }
+    }
 }

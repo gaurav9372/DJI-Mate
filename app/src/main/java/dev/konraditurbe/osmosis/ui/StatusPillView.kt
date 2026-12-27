@@ -46,7 +46,7 @@ class StatusPillView @JvmOverloads constructor(
         orientation = VERTICAL
         background = context.getDrawable(R.drawable.pill_bg)
         setPadding(dp(20), dp(16), dp(20), dp(16))
-        elevation = dp(6).toFloat()
+        elevation = dp(0).toFloat()
 
         nameView = mkText(17f, true, ink).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         batteryText = mkText(15f, true, ink)

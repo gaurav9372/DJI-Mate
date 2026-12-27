@@ -17,8 +17,9 @@
 | **Active Branch** | `main` *(single local branch, pushed to `origin/main`)* |
 | **Base Version** | `1.6.1-rc2` (`versionCode 47`) |
 | **Target Hardware** | DJI Osmo Action 5 Pro *(primary)* — all `main`-branch Osmo cameras remain supported |
-| **Build Status** | Verified (`./gradlew assembleDebug` → 12.23 MB APK) |
-| **Current Phase** | Planning & audit complete → ready for Phase 1 |
+| **Build Status** | Phase 1 built & installed on Galaxy A55 (`dev.gaurav9372.djimate`, 0 crashes) |
+| **Current Phase** | Phase 1 (non-UX fixes & Cinema Slate + Action Amber theme) |
+| **Test Device** | Samsung Galaxy A55 (`SM-A556E`, Android 17 / API 37) |
 | **Last Updated** | 2026-12-27 |
 
 ---
@@ -77,15 +78,16 @@
 - [x] Create `REVAMP_ROADMAP.md` and update `README.md`
 
 ### Phase 1 — Foundation, Theme & Smoothness
-- [ ] Refresh `androidx` / Material 3 / Coroutines dependencies in [app/build.gradle](app/build.gradle)
-- [ ] Enable `viewBinding` in [app/build.gradle](app/build.gradle)
-- [ ] Replace custom [ImageLoader.kt](app/src/main/java/dev/konraditurbe/osmosis/net/ImageLoader.kt) with **Coil** (downsampling, memory + disk cache, scroll cancellation, crossfade)
-- [ ] Replace `notifyDataSetChanged()` in [MediaGridAdapter.kt](app/src/main/java/dev/konraditurbe/osmosis/ui/MediaGridAdapter.kt) with targeted `DiffUtil` / payload updates (and offload diff computation off the main thread)
-- [ ] Unify theme tokens across layouts using Material 3 `?attr/color*` attributes (consistent light/dark + optional dynamic color)
-- [ ] Animate transitions between camera selector ↔ gallery and collapse `invisible` dead whitespace (`connectBar`, `progressArea`)
-- [ ] Redesign [item_media.xml](app/src/main/res/layout/item_media.xml): rounded aspect-ratio thumbnails, clean duration/type pill, clear selection ring, and **already-downloaded** badge
-- [ ] Fix Select-mode tap behavior (tap anywhere on a cell to toggle selection instead of only top-right quadrant)
-- [ ] Limit `FLAG_KEEP_SCREEN_ON` to active Wi-Fi join / download sessions only
+- [x] Refresh `androidx` / Material 3 / Coroutines dependencies in [app/build.gradle](app/build.gradle)
+- [x] Enable `viewBinding` in [app/build.gradle](app/build.gradle)
+- [x] Replace custom [ImageLoader.kt](app/src/main/java/dev/konraditurbe/osmosis/net/ImageLoader.kt) with **Coil** (downsampling, memory + 64 MB disk cache, scroll cancellation, crossfade)
+- [x] Replace `notifyDataSetChanged()` in [MediaGridAdapter.kt](app/src/main/java/dev/konraditurbe/osmosis/ui/MediaGridAdapter.kt) with targeted payload updates (and offload large `DiffUtil` runs off the main thread)
+- [x] Lock dark-first **Option A: Cinema Slate + Action Amber** theme (`#0E1013` / `#171A1F` / `#FF9F2E` / `#3DD68C` / `#F2C94C` / `#FF5A5F`), disable `DynamicColors` override, and unify `?attr/color*` tokens
+- [x] Animate transitions between camera selector ↔ gallery and collapse `invisible` dead whitespace (`connectBar`, `progressArea`)
+- [x] Redesign [item_media.xml](app/src/main/res/layout/item_media.xml): rounded `12dp` 1:1 square cards (`SquareCardView`) with Action Amber selection border ring
+- [x] Limit `FLAG_KEEP_SCREEN_ON` to active connect / Wi-Fi join / download sessions only
+- [ ] *(Deferred — UX phase)* Already-downloaded badge in grid & clean duration/type pill redesign
+- [ ] *(Deferred — UX phase)* Fix Select-mode tap behavior (tap anywhere on a cell to toggle selection)
 
 ### Phase 2 — Navigation, Connection & Download UX
 - [ ] Add proper `MaterialToolbar` on Cameras and Gallery screens (Back, camera title/switcher, overflow menu)
@@ -110,8 +112,9 @@
 
 ## Open Decisions
 
-- [ ] **Visual style:** Dark-first camera-companion theme vs. adaptive DayNight + Material You
-- [ ] **First build target:** Start with Phase 1 as planned vs. prioritize a specific screen first (Camera Selector / Gallery / Preview)
+- [x] **Visual style:** Dark-first **Option A: Cinema Slate + Action Amber** (`#0E1013` / `#171A1F` / `#FF9F2E`)
+- [x] **Scope order:** Non-UX performance, theme & foundation fixes first; UX flow changes deferred to later phase
+- [ ] **Next phase trigger:** Test Phase 1 build on Galaxy A55 with Action 5 Pro, then pick Phase 2/3 items
 
 ---
 
@@ -121,3 +124,4 @@
 | --- | --- | --- |
 | 2026-12-27 | `a0f80b5` | Forked `KonradIT/osmosis` as `gaurav9372/DJI-Mate`, configured side-by-side `applicationId` (`dev.gaurav9372.djimate`) and `DJI Mate` label, verified debug build on `main` |
 | 2026-12-27 | Docs | Completed full UI/UX/performance audit; added `REVAMP_ROADMAP.md` and updated `README.md` |
+| 2026-12-27 | Phase 1 | Locked Option A (Cinema Slate + Action Amber); upgraded deps + ViewBinding, Coil + 64 MB disk cache, payload grid updates + async DiffUtil, rounded 1:1 tiles, smooth transitions, collapsed dead gaps, scoped `FLAG_KEEP_SCREEN_ON` |

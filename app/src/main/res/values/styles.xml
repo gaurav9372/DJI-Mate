@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Gallery toolbar chips: Material 3 outlined, checkable — accent border + app-bg fill when idle,
-         accent fill + white label when active. Shared by the Photos/Videos/Faved/Select buttons. -->
+    <!-- Gallery toolbar chips: Material 3 outlined pills matching Option A mockup. -->
     <style name="FilterChip" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:checkable">true</item>
         <item name="android:insetTop">0dp</item>
@@ -13,14 +12,14 @@
         <item name="android:textSize">13sp</item>
         <item name="android:textColor">@color/filter_chip_text</item>
         <item name="backgroundTint">@color/filter_chip_bg</item>
-        <item name="strokeColor">@color/osmo_accent</item>
+        <item name="strokeColor">@color/filter_chip_stroke</item>
         <item name="strokeWidth">1dp</item>
         <item name="iconTint">@color/filter_chip_text</item>
-        <item name="rippleColor">@color/osmo_accent</item>
+        <item name="rippleColor">#26FF9F2E</item>
+        <item name="cornerRadius">20dp</item>
     </style>
 
-    <!-- A tile in a camera row's swipe menu (item_camera): icon over label, as tall as the darkened pill
-         allows. The background (fill + ripple) is set per action. -->
+    <!-- A tile in a camera row's swipe menu (item_camera): icon over label. -->
     <style name="SwipeAction">
         <item name="android:layout_width">72dp</item>
         <item name="android:layout_height">match_parent</item>

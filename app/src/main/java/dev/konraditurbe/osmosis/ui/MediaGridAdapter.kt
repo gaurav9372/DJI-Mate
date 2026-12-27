@@ -1,6 +1,8 @@
 package dev.konraditurbe.osmosis.ui
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -8,8 +10,10 @@ import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.card.MaterialCardView
 import dev.konraditurbe.osmosis.R
 import dev.konraditurbe.osmosis.core.CameraFile
 import dev.konraditurbe.osmosis.core.TrimRange
@@ -17,6 +21,7 @@ import dev.konraditurbe.osmosis.core.thumbUrlPath
 import dev.konraditurbe.osmosis.net.ImageLoader
 import dev.konraditurbe.osmosis.net.MetaLoader
 import java.util.Calendar
+import java.util.concurrent.Executors
 
 /**
  * The gallery grid. A [RecyclerView.Adapter] with two row types: **date headers** (full-width, e.g.
@@ -24,10 +29,8 @@ import java.util.Calendar
  * backing [all] whenever the filter, select mode, or the file set changes; headers are inserted on each
  * date change (the list arrives already sorted newest-first).
  *
- * Selection is keyed by the file's **path** (stable across filtering/pagination), not a grid position.
- * Tapping a cell opens the preview via [onOpen]; in **select mode** a tap in the cell's top-right
- * quadrant toggles its download checkbox instead — except on burst/interval groups (many frames), which
- * always open the preview so the user can pick the frame there.
+ * Uses targeted **payload updates** for selection/badge changes (never flashing thumbnails via
+ * `notifyDataSetChanged()`) and computes large `DiffUtil` updates off the main thread.
  */
 class MediaGridAdapter(
     private val context: Context,
@@ -41,8 +44,15 @@ class MediaGridAdapter(
 
     enum class TypeFilter { ALL, PHOTOS, VIDEOS }
 
-    // Month abbreviations for the "30 JUL 2026" date headers, from resources so they localize.
     private val months: Array<String> = context.resources.getStringArray(R.array.month_abbreviations)
+    private val accentColor = ContextCompat.getColor(context, R.color.osmo_accent)
+    private val outlineColor = ContextCompat.getColor(context, R.color.osmo_track)
+    private val strokeSelectedPx = (2f * context.resources.displayMetrics.density).toInt()
+    private val strokeIdlePx = (1f * context.resources.displayMetrics.density).toInt()
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val diffExec = Executors.newSingleThreadExecutor()
+    private var diffGen = 0
 
     // Backing list grows as older pages load on scroll (append only).
     private val all: MutableList<CameraFile> = initial.toMutableList()
@@ -65,7 +75,7 @@ class MediaGridAdapter(
     }
     private var rows: List<Row> = emptyList()
 
-    init { sortNewestFirst(); rows = buildRows() }   // page 1 can be multi-store too — see sortNewestFirst
+    init { sortNewestFirst(); rows = buildRows() }
 
     // ---- row assembly ------------------------------------------------------
 
@@ -90,12 +100,28 @@ class MediaGridAdapter(
         return out
     }
 
-    /** Swap in a freshly-built row list and dispatch the minimal diff, so the default item animator
-     *  fades/slides cells in and out (e.g. when a Photos/Videos/Faved filter toggles) instead of the
-     *  hard snap of notifyDataSetChanged(). */
+    /** Swap in a freshly-built row list using DiffUtil — offloaded to a background thread for large grids. */
     private fun setRows(newRows: List<Row>) {
         val old = rows
-        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+        val gen = ++diffGen
+        if (old.size + newRows.size <= 120) {
+            val diff = computeDiff(old, newRows)
+            rows = newRows
+            diff.dispatchUpdatesTo(this)
+            return
+        }
+        diffExec.execute {
+            val diff = computeDiff(old, newRows)
+            mainHandler.post {
+                if (gen != diffGen) return@post
+                rows = newRows
+                diff.dispatchUpdatesTo(this)
+            }
+        }
+    }
+
+    private fun computeDiff(old: List<Row>, newRows: List<Row>): DiffUtil.DiffResult =
+        DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = old.size
             override fun getNewListSize() = newRows.size
             override fun areItemsTheSame(o: Int, n: Int): Boolean {
@@ -112,9 +138,6 @@ class MediaGridAdapter(
                     a is Row.Header && b is Row.Header && a.label == b.label
             }
         })
-        rows = newRows
-        diff.dispatchUpdatesTo(this)
-    }
 
     /** "TODAY" / "YESTERDAY" for the two most recent days, else "30 JUL 2026"; "" → "UNKNOWN DATE". */
     private fun headerLabel(ymd: String): String {
@@ -146,6 +169,11 @@ class MediaGridAdapter(
 
     fun isHeader(position: Int) = position in rows.indices && rows[position] is Row.Header
 
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        super.onDetachedFromRecyclerView(recyclerView)
+        diffExec.shutdown()
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inf = LayoutInflater.from(parent.context)
         return if (viewType == TYPE_HEADER)
@@ -160,11 +188,30 @@ class MediaGridAdapter(
         }
     }
 
+    override fun onBindViewHolder(
+        holder: RecyclerView.ViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.isEmpty() || holder !is ItemVH) {
+            super.onBindViewHolder(holder, position, payloads)
+            return
+        }
+        val row = rows[position] as? Row.Item ?: return
+        for (p in payloads) {
+            when (p) {
+                PAYLOAD_SELECTION -> holder.bindSelectionAndTrim(row.file)
+                PAYLOAD_BADGE -> holder.bindBadge(row.file)
+            }
+        }
+    }
+
     private class HeaderVH(v: View) : RecyclerView.ViewHolder(v) {
         val label: TextView = v.findViewById(R.id.headerLabel)
     }
 
     inner class ItemVH(v: View) : RecyclerView.ViewHolder(v) {
+        private val card: MaterialCardView = v.findViewById(R.id.mediaCard)
         private val thumb: ImageView = v.findViewById(R.id.thumb)
         private val check: CheckBox = v.findViewById(R.id.check)
         private val name: TextView = v.findViewById(R.id.name)
@@ -177,12 +224,10 @@ class MediaGridAdapter(
             @Suppress("ClickableViewAccessibility")
             v.setOnTouchListener { _, e ->
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.x; downY = e.y }
-                false   // observe only — the click/long-click listeners still fire
+                false
             }
             v.setOnClickListener {
                 val f = file ?: return@setOnClickListener
-                // Select mode: a tap in the top-right quadrant toggles the queue checkbox. Bursts are many
-                // frames, so they always open the preview (the user picks the frame there) — no direct queue.
                 if (selectMode && !f.isBurst && inCheckboxZone(downX, downY, it.width, it.height)) toggleQueue(f)
                 else onOpen(f)
             }
@@ -191,24 +236,22 @@ class MediaGridAdapter(
 
         fun bind(f: CameraFile) {
             file = f
+            bindSelectionAndTrim(f)
+            bindBadge(f)
+            loader.load(f.thumbUrlPath(), thumb)
+            meta.load(f, name, "%04d".format(f.seq))
+        }
+
+        fun bindSelectionAndTrim(f: CameraFile) {
+            file = f
             val queued = selected.containsKey(f.path)
             check.visibility = if (selectMode || queued) View.VISIBLE else View.GONE
             check.isChecked = queued
-            // favorite; burst/interval group; in-camera panorama (an ordinary .JPG, so only the record's
-            // type byte tells it apart); else a media-type hint (photo / video). White glyph on a plate.
-            star.setImageResource(when {
-                f.starred -> R.drawable.ic_media_favorite
-                f.isBurst -> R.drawable.ic_media_burst
-                f.isPanorama -> R.drawable.ic_media_panorama
-                f.isVideo -> R.drawable.ic_media_video
-                else -> R.drawable.ic_media_photo
-            })
-            loader.load(f.thumbUrlPath(), thumb)
-            // A queued clip that carries a trim shows the scissors mark before its filename (compound
-            // drawable, so it survives the async meta text update). Sized to the 10sp name row.
+            card.strokeColor = if (queued) accentColor else outlineColor
+            card.strokeWidth = if (queued) strokeSelectedPx else strokeIdlePx
             val trimmed = selected[f.path] != null
             if (trimmed) {
-                val d = androidx.core.content.ContextCompat.getDrawable(name.context, R.drawable.ic_trimmed)!!.mutate()
+                val d = ContextCompat.getDrawable(name.context, R.drawable.ic_trimmed)!!.mutate()
                 val s = (13 * name.resources.displayMetrics.density).toInt()
                 d.setBounds(0, 0, s, s)
                 name.setCompoundDrawablesRelative(d, null, null, null)
@@ -216,7 +259,17 @@ class MediaGridAdapter(
             } else {
                 name.setCompoundDrawablesRelative(null, null, null, null)
             }
-            meta.load(f, name, "%04d".format(f.seq))
+        }
+
+        fun bindBadge(f: CameraFile) {
+            file = f
+            star.setImageResource(when {
+                f.starred -> R.drawable.ic_media_favorite
+                f.isBurst -> R.drawable.ic_media_burst
+                f.isPanorama -> R.drawable.ic_media_panorama
+                f.isVideo -> R.drawable.ic_media_video
+                else -> R.drawable.ic_media_photo
+            })
         }
     }
 
@@ -227,10 +280,17 @@ class MediaGridAdapter(
     private fun rowIndexOfPath(path: String): Int =
         rows.indexOfFirst { it is Row.Item && it.file.path == path }
 
+    private fun notifySelectionChanged(paths: Collection<String>) {
+        for (p in paths) {
+            val i = rowIndexOfPath(p)
+            if (i >= 0) notifyItemChanged(i, PAYLOAD_SELECTION)
+        }
+    }
+
     private fun toggleQueue(f: CameraFile) {
         if (selected.containsKey(f.path)) { selected.remove(f.path); selectedMember.remove(f.path) }
         else selected[f.path] = null
-        rowIndexOfPath(f.path).takeIf { it >= 0 }?.let { notifyItemChanged(it) }
+        rowIndexOfPath(f.path).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_SELECTION) }
         onQueueChanged?.invoke()
     }
 
@@ -247,7 +307,7 @@ class MediaGridAdapter(
             selected.remove(path); selectedMember.remove(path)
         }
         val i = rowIndexOfPath(path)
-        if (i >= 0) notifyItemChanged(i) else notifyDataSetChanged()
+        if (i >= 0) notifyItemChanged(i, PAYLOAD_SELECTION)
         onQueueChanged?.invoke()
     }
 
@@ -256,13 +316,10 @@ class MediaGridAdapter(
         val idx = all.indexOfFirst { it.path == path }
         if (idx < 0 || all[idx].starred == starred) return
         all[idx] = all[idx].copy(starred = starred)
-        // A faved-only view may gain/lose this cell, so re-diff; otherwise just repaint its badge.
         if (favedOnly) { setRows(buildRows()); return }
         val i = rowIndexOfPath(path).takeIf { it >= 0 } ?: return
-        // Row.Item holds a COPY of the file taken when buildRows() ran, so updating `all` alone leaves
-        // the bound row stale and notifyItemChanged repaints the same ❤️-less cell. Replace the row too.
         rows = rows.toMutableList().also { it[i] = Row.Item(all[idx]) }
-        notifyItemChanged(i)
+        notifyItemChanged(i, PAYLOAD_BADGE)
     }
 
     /** The filtered items in display order (no headers) — the list the preview swipes through. */
@@ -271,8 +328,6 @@ class MediaGridAdapter(
 
     fun selectedEntries(): List<Pair<CameraFile, TrimRange?>> =
         selected.entries.map { (selectedMember[it.key] ?: fileForPath(it.key)!!) to it.value }
-    /** The queue keys (cell paths) in the SAME order as [selectedEntries] — for mapping a job index back
-     *  to the cell to dequeue after a successful download. */
     fun selectedKeys(): List<String> = selected.keys.toList()
     fun selectedCount() = selected.size
     fun totalFiles() = all.size
@@ -280,12 +335,17 @@ class MediaGridAdapter(
 
     /** Drop the given cells from the queue (called after they successfully download). */
     fun dequeuePaths(paths: Collection<String>) {
-        var changed = false
-        for (p in paths) if (selected.containsKey(p)) { selected.remove(p); selectedMember.remove(p); changed = true }
-        if (changed) { notifyDataSetChanged(); onQueueChanged?.invoke() }
+        val removed = ArrayList<String>()
+        for (p in paths) if (selected.containsKey(p)) {
+            selected.remove(p); selectedMember.remove(p); removed.add(p)
+        }
+        if (removed.isNotEmpty()) {
+            notifySelectionChanged(removed)
+            onQueueChanged?.invoke()
+        }
     }
 
-    /** Append the next (older) page; queued set (path-keyed) is unaffected. New cells fade in via the diff. */
+    /** Append the next (older) page; queued set (path-keyed) is unaffected. New cells fade in via DiffUtil. */
     fun append(more: List<CameraFile>) {
         if (more.isEmpty()) return
         all.addAll(more)
@@ -293,18 +353,6 @@ class MediaGridAdapter(
         setRows(buildRows())
     }
 
-    /**
-     * Order the backing list by capture time, newest first.
-     *
-     * A single-store manifest already arrives sorted, which is why this never existed. A MULTI-store one
-     * does not: the camera sends one list per store, so a Nano with a card in its dock emits its SD list
-     * and then its internal list, and the two interleave by store rather than by date. Observed: an SD
-     * clip shot 5 October landed between two internal clips shot 29 November, because it led its page.
-     *
-     * [CameraFile.timestamp] is the `YYYYMMDDHHMMSS` out of the filename, so a plain descending string
-     * sort is chronological. Records without one (a drone's `DJI_0554.MP4` carries no timestamp) sort to
-     * the end and keep their manifest order, the sort being stable.
-     */
     private fun sortNewestFirst() {
         all.sortWith(compareByDescending { it.timestamp.ifEmpty { "0" } })
     }
@@ -324,22 +372,35 @@ class MediaGridAdapter(
     fun setSelectMode(on: Boolean) {
         if (selectMode == on) return
         selectMode = on
-        notifyDataSetChanged()   // toggles checkbox visibility on every cell
+        // Payload update toggles checkboxes/rings without reloading thumbnails or flashing the grid.
+        if (rows.isNotEmpty()) notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
     }
 
     /** Select-mode bulk helper (long-press the Select chip): queue / clear every currently-visible,
      *  non-burst cell. Bursts are skipped (they queue a specific frame via the preview). */
     fun selectAllVisible(select: Boolean) {
+        val changed = ArrayList<String>()
         for (r in rows) if (r is Row.Item && !r.file.isBurst) {
-            if (select) selected.putIfAbsent(r.file.path, null)
-            else { selected.remove(r.file.path); selectedMember.remove(r.file.path) }
+            if (select) {
+                if (!selected.containsKey(r.file.path)) {
+                    selected[r.file.path] = null
+                    changed.add(r.file.path)
+                }
+            } else {
+                if (selected.remove(r.file.path) != null) {
+                    selectedMember.remove(r.file.path)
+                    changed.add(r.file.path)
+                }
+            }
         }
-        notifyDataSetChanged()
+        if (changed.isNotEmpty()) notifySelectionChanged(changed)
         onQueueChanged?.invoke()
     }
 
     companion object {
         private const val TYPE_HEADER = 0
         private const val TYPE_ITEM = 1
+        private const val PAYLOAD_SELECTION = "selection"
+        private const val PAYLOAD_BADGE = "badge"
     }
 }

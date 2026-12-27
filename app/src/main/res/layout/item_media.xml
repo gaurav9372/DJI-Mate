@@ -1,48 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cell spacing is applied by the RecyclerView ItemDecoration, not a layout_margin here. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Rounded 1:1 square media cell; spacing is applied by RecyclerView ItemDecoration. -->
+<dev.konraditurbe.osmosis.ui.SquareCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/mediaCard"
     android:layout_width="match_parent"
-    android:layout_height="140dp"
-    android:background="#22FFFFFF">
+    android:layout_height="wrap_content"
+    app:cardBackgroundColor="@color/osmo_surface"
+    app:cardCornerRadius="12dp"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/osmo_track"
+    app:strokeWidth="1dp">
 
-    <ImageView
-        android:id="@+id/thumb"
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:contentDescription="@string/cd_thumbnail" />
+        android:layout_height="match_parent">
 
-    <TextView
-        android:id="@+id/name"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:background="#99000000"
-        android:paddingHorizontal="4dp"
-        android:paddingVertical="2dp"
-        android:singleLine="true"
-        android:textColor="#FFFFFF"
-        android:textSize="10sp" />
+        <ImageView
+            android:id="@+id/thumb"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/cd_thumbnail"
+            android:scaleType="centerCrop" />
 
-    <!-- Media badge: favorite when starred, else a type hint (photo / video / panorama / burst). Icon set
-         in the adapter. A translucent plate keeps the white glyph legible over any thumbnail. -->
-    <ImageView
-        android:id="@+id/star"
-        android:layout_width="30dp"
-        android:layout_height="30dp"
-        android:layout_gravity="top|start"
-        android:layout_marginStart="6dp"
-        android:layout_marginTop="9dp"
-        android:background="@drawable/badge_plate"
-        android:padding="6dp"
-        android:scaleType="fitCenter"
-        android:contentDescription="@string/cd_media_badge" />
+        <TextView
+            android:id="@+id/name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:background="#B3090B0E"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="3dp"
+            android:singleLine="true"
+            android:textColor="@color/osmo_ink"
+            android:textSize="10sp" />
 
-    <CheckBox
-        android:id="@+id/check"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:clickable="false"
-        android:focusable="false" />
-</FrameLayout>
+        <!-- Media badge: favorite when starred, else a type hint (photo / video / panorama / burst). -->
+        <ImageView
+            android:id="@+id/star"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/badge_plate"
+            android:contentDescription="@string/cd_media_badge"
+            android:padding="5dp"
+            android:scaleType="fitCenter" />
+
+        <CheckBox
+            android:id="@+id/check"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:buttonTint="@color/osmo_accent"
+            android:clickable="false"
+            android:focusable="false" />
+    </FrameLayout>
+</dev.konraditurbe.osmosis.ui.SquareCardView>

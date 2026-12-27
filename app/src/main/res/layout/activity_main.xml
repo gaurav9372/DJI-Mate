@@ -27,7 +27,7 @@
             android:background="@color/osmo_danger"
             android:foreground="?attr/selectableItemBackground"
             android:padding="12dp"
-            android:textColor="@color/white"
+            android:textColor="@color/osmo_on_accent"
             android:textSize="13sp"
             android:textStyle="bold"
             android:lineSpacingExtra="2dp"
@@ -47,8 +47,8 @@
                 android:layout_weight="1"
                 android:paddingVertical="4dp"
                 android:text="@string/cameras"
-                android:textColor="@color/osmo_ink"
-                android:textSize="22sp"
+                android:textColor="?attr/colorOnBackground"
+                android:textSize="24sp"
                 android:textStyle="bold" />
 
             <com.google.android.material.button.MaterialButton
@@ -61,10 +61,13 @@
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:text="@string/save_logs"
+                android:textColor="@color/filter_chip_text"
                 android:textSize="13sp"
+                app:backgroundTint="@color/filter_chip_bg"
                 app:cornerRadius="20dp"
                 app:icon="@null"
-                app:strokeWidth="2dp" />
+                app:strokeColor="@color/filter_chip_stroke"
+                app:strokeWidth="1dp" />
         </LinearLayout>
 
         <TextView
@@ -72,19 +75,18 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingBottom="6dp"
-            android:textColor="@color/osmo_muted"
+            android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="12sp" />
 
-        <!-- Connection progress: invisible by default, space reserved so the camera list doesn't jump
-             when it appears (same idea as the grid's progressArea, one bar tall). -->
+        <!-- Connection progress: gone by default (collapses dead space) and animated in when connecting. -->
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/connectBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:visibility="invisible"
-            app:indicatorColor="@color/osmo_accent"
-            app:trackColor="@color/osmo_track"
+            android:visibility="gone"
+            app:indicatorColor="?attr/colorPrimary"
+            app:trackColor="?attr/colorOutline"
             app:trackCornerRadius="3dp"
             app:trackThickness="6dp" />
 
@@ -107,10 +109,17 @@
             android:id="@+id/btnRescan"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
             android:text="@string/rescan"
-            app:icon="@android:drawable/ic_popup_sync" />
+            android:textColor="?attr/colorOnSurface"
+            app:backgroundTint="?attr/colorSurfaceVariant"
+            app:cornerRadius="16dp"
+            app:icon="@android:drawable/ic_popup_sync"
+            app:iconGravity="textStart"
+            app:iconTint="?attr/colorOnSurface"
+            app:strokeColor="?attr/colorOutline"
+            app:strokeWidth="1dp" />
     </LinearLayout>
 
     <!-- ===== GALLERY (shown after connecting) ===== -->
@@ -178,15 +187,15 @@
                 </LinearLayout>
             </HorizontalScrollView>
 
-            <!-- Progress: invisible by default, space reserved so the grid doesn't jump. -->
+            <!-- Progress: gone by default (collapses dead space) and animated in during downloads. -->
             <LinearLayout
                 android:id="@+id/progressArea"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingHorizontal="14dp"
-                android:paddingVertical="4dp"
-                android:visibility="invisible">
+                android:paddingVertical="6dp"
+                android:visibility="gone">
 
                 <TextView
                     android:id="@+id/overallText"

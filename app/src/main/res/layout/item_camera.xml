@@ -89,7 +89,7 @@
                 android:id="@+id/camType"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/osmo_ink"
+                android:textColor="?attr/colorOnSurface"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -98,7 +98,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
-                android:textColor="@color/osmo_muted"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -135,6 +135,6 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:contentDescription="@string/cd_camera_status"
-            android:tint="@color/osmo_ink" />
+            android:tint="?attr/colorOnSurface" />
     </LinearLayout>
 </dev.konraditurbe.osmosis.ui.SwipeRevealLayout>
