@@ -254,10 +254,10 @@ class MediaDownloader(
     // Pictures next to its JPEG); only the MIME is refined per extension so a raw or an audio-backup
     // sidecar is stored as what it actually is. downloadedUri mirrors the collection/folder choice.
     private fun collectionFor(f: CameraFile): Triple<Uri, String, String> = when {
-        f.isVideo -> Triple(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Movies/Osmosis", "video/mp4")
-        f.isImage -> Triple(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Pictures/Osmosis",
+        f.isVideo -> Triple(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MEDIA_DIR, "video/mp4")
+        f.isImage -> Triple(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MEDIA_DIR,
             if (f.ext == "DNG") "image/x-adobe-dng" else "image/jpeg")
-        else -> Triple(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "Download/Osmosis",
+        else -> Triple(MediaStore.Downloads.EXTERNAL_CONTENT_URI, DOWNLOAD_DIR,
             if (f.ext == "WAV") "audio/x-wav" else "application/octet-stream")
     }
 
@@ -279,6 +279,9 @@ class MediaDownloader(
     }
 
     companion object {
+        const val MEDIA_DIR = "DCIM/DJI Mate"
+        const val DOWNLOAD_DIR = "Download/DJI Mate"
+
         /**
          * Total attempts allowed per whole-file job, productive or not — a runaway guard, not a budget.
          *
@@ -333,9 +336,8 @@ class MediaDownloader(
             }
             // Must agree with createPending's RELATIVE_PATH, or nothing we save is ever found again.
             val relPath = when {
-                file.isVideo -> "Movies/Osmosis"
-                file.isImage -> "Pictures/Osmosis"
-                else -> "Download/Osmosis"
+                file.isVideo || file.isImage -> MEDIA_DIR
+                else -> DOWNLOAD_DIR
             }
             val proj = arrayOf(MediaStore.MediaColumns._ID)
             val sel = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.IS_PENDING}=0" +

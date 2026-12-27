@@ -597,7 +597,7 @@ class MediaPreviewActivity : AppCompatActivity() {
     }
 
     /**
-     * Save the full-res frame at the paused position as a JPEG in Pictures/Osmosis (see [FrameCapture]).
+     * Save the full-res frame at the paused position as a JPEG in DCIM/DJI Mate (see [FrameCapture]).
      */
     private fun captureFrame() {
         if (capturing || isVideoPlaying()) return

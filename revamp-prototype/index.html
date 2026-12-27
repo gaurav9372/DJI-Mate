@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DJI Mate — UI/UX Revamp Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+  <header class="site-nav">
+    <div class="site-nav-inner">
+      <a class="site-brand" href="index.html">
+        <div class="brand-dot"></div>
+        <span>DJI Mate <small>Revamp Hub</small></span>
+      </a>
+      <nav class="site-links" aria-label="Primary">
+        <a class="nav-link" href="screens.html">Screens</a>
+        <a class="nav-link" href="prototype.html">Prototype</a>
+        <a class="nav-link" href="design-system.html">Design System</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <!-- Section 1: Hero with the 3 primary buttons -->
+    <section class="hero">
+      <div class="hero-eyebrow">Cinema Slate + Action Amber · Action 5 Pro</div>
+      <h1>A faster, calmer way to offload footage from your <span>DJI Osmo</span>.</h1>
+      <p>
+        This web hub previews the redesigned <strong>DJI Mate</strong> Android app (forked from Osmosis).
+        Review every static screen, click through the live interactive flow, and inspect the complete
+        dark-first design system before we port changes to Kotlin &amp; XML.
+      </p>
+      <div class="hero-actions">
+        <a class="hero-btn primary" href="prototype.html">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+          Prototype
+        </a>
+      </div>
+    </section>
+
+    <!-- Section 2: Key Upgrades at a Glance -->
+    <section class="section">
+      <div class="section-head">
+        <h2>Revamp Highlights</h2>
+        <p>Focused upgrades built on a rock-solid, MIT-licensed foundation — keeping every camera protocol safe and untouched.</p>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <strong class="accent">10 Screens</strong>
+          <span>Full static gallery covering setup, device selection, mode hub, 3-tab home (Gallery/Queue/Info) &amp; preview.</span>
+        </div>
+        <div class="metric-card">
+          <strong class="green">WCAG AAA</strong>
+          <span>15.8:1 primary text contrast &amp; 8.5:1 Action Amber accent on layered charcoal surfaces.</span>
+        </div>
+        <div class="metric-card">
+          <strong>Coil + Media3</strong>
+          <span>Disk-cached thumbnails with scroll cancellation plus ExoPlayer proxy streaming on Android.</span>
+        </div>
+        <div class="metric-card">
+          <strong>Lucide ISC</strong>
+          <span>Consistent 24×24, 2dp rounded-stroke vector icons — 100% commercially free, no clutter.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Features -->
+    <section class="section">
+      <div class="section-head">
+        <h2>Features</h2>
+        <p>Everything you need to offload, review, and manage DJI Osmo Action 5 Pro media — no Mimo login, no cloud, no bloat.</p>
+      </div>
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
+          </div>
+          <h3>Wireless Media Grid</h3>
+          <p>Browse photos, videos, bursts, and RAW+JPG clips straight off your camera over local Wi-Fi with fast cached thumbnails.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+          </div>
+          <h3>Streaming Preview</h3>
+          <p>Scrub low-res proxy clips directly in Media3 ExoPlayer with highlight markers before committing to a large download.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg>
+          </div>
+          <h3>High-Res Trimming</h3>
+          <p>Set in/out points with live duration &amp; size estimates and download only the slice you need in original quality.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+          </div>
+          <h3>Full-Res Frame Grab</h3>
+          <p>Pause any clip and save that exact moment as a full-resolution JPEG pulled directly from the original video.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          </div>
+          <h3>Resumable Download Queue</h3>
+          <p>Review queued clips, total size, live transfer speed &amp; ETA, remove items, or cancel and resume later straight into Gallery.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3>Private &amp; Local Only</h3>
+          <p>Talks strictly to your camera (192.168.2.1). Zero analytics, zero accounts, zero cloud uploads — plus GPS sync &amp; RTMP.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>DJI Mate UI/UX Revamp Hub · Fork of <a href="https://github.com/KonradIT/osmosis" target="_blank" rel="noreferrer">KonradIT/osmosis</a> (MIT)</span>
+    <span>Icons: <a href="https://lucide.dev/" target="_blank" rel="noreferrer">Lucide</a> (ISC License)</span>
+  </footer>
+</body>
+</html>

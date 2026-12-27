@@ -1,6 +1,7 @@
 # DJI Mate — UI/UX Revamp Roadmap
 
 > Living tracker for the **DJI Mate** UI, UX, and performance overhaul — built on top of [`KonradIT/osmosis`](https://github.com/KonradIT/osmosis) (MIT).
+> Locked UX rules & screen specs live in [**UX_SPEC.md**](UX_SPEC.md).
 > Upstream's camera/protocol roadmap stays untouched in [ROADMAP.md](ROADMAP.md).
 
 ---
