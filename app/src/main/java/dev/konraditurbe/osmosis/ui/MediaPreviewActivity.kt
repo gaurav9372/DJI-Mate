@@ -22,9 +22,15 @@ import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
 import dev.konraditurbe.osmosis.R
 import dev.konraditurbe.osmosis.camera.PathAddressing
 import dev.konraditurbe.osmosis.core.CameraFile
@@ -51,7 +57,10 @@ class MediaPreviewActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val http by lazy { HttpClient(ip) { Log.i("Osmosis", it) } }
 
-    private lateinit var videoView: VideoView
+    private lateinit var playerView: PlayerView
+    private var exoPlayer: ExoPlayer? = null
+    private var currentStreamPath: String = ""
+    private var scrubStartedForPath: String = ""
     private lateinit var photoView: ImageView
     private var photoZoom: PhotoZoom? = null
     private lateinit var savedActions: View
@@ -157,7 +166,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         groupSizes = intent.getLongArrayExtra(EXTRA_GROUP_SIZES) ?: LongArray(0)
         groupDurations = intent.getIntArrayExtra(EXTRA_GROUP_DURATIONS) ?: IntArray(0)
 
-        videoView = findViewById(R.id.videoView)
+        playerView = findViewById(R.id.playerView)
         photoView = findViewById(R.id.photoView)
         spinner = findViewById(R.id.spinner)
         statusText = findViewById(R.id.statusText)
@@ -234,7 +243,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         })
         @Suppress("ClickableViewAccessibility")
         val touch = View.OnTouchListener { _, ev -> gd.onTouchEvent(ev) }
-        videoView.setOnTouchListener(touch)
+        playerView.setOnTouchListener(touch)
 
         val zoom = PhotoZoom(photoView)
         photoZoom = zoom
@@ -262,7 +271,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         seekBar.marks = emptyList()
         scrubFrames.close()
         hideScrubPreview()
-        runCatching { videoView.stopPlayback() }
+        stopVideo()
         main.removeCallbacks(tick)
         loadCurrent()
     }
@@ -274,7 +283,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         trimStartMs = t?.startMs ?: -1L; trimEndMs = t?.endMs ?: -1L
         resTag = null
 
-        videoView.visibility = View.GONE
+        playerView.visibility = View.GONE
         photoView.visibility = View.GONE
         statusText.visibility = View.GONE
         spinner.visibility = ProgressBar.VISIBLE
@@ -347,12 +356,12 @@ class MediaPreviewActivity : AppCompatActivity() {
                 androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle(R.string.sidecar_title)
                     .setMessage(getString(R.string.sidecar_msg, sc.ext, humanSize(len)))
-                    .setPositiveButton(android.R.string.yes) { _, _ ->
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
                         dev.konraditurbe.osmosis.net.PreviewNav.setQueued
                             ?.invoke(sc.path, true, null, sc.copy(sizeBytes = len))
                         Toast.makeText(this, getString(R.string.sidecar_added, sc.ext), Toast.LENGTH_SHORT).show()
                     }
-                    .setNegativeButton(android.R.string.no, null)
+                    .setNegativeButton(R.string.cancel, null)
                     .show()
             }
         }.start()
@@ -406,7 +415,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         scrubFrames.close()
         hideScrubPreview()
         main.removeCallbacks(tick)
-        runCatching { videoView.stopPlayback() }
+        stopVideo()
         spinner.visibility = ProgressBar.VISIBLE
         loadVideo()
     }
@@ -530,16 +539,16 @@ class MediaPreviewActivity : AppCompatActivity() {
         })
 
         btnMarkIn.setOnClickListener {
-            if (videoView.isPlaying) { toast(getString(R.string.pause_then_set_start)); return@setOnClickListener }
-            trimStartMs = videoView.currentPosition.toLong()
+            if (isVideoPlaying()) { toast(getString(R.string.pause_then_set_start)); return@setOnClickListener }
+            trimStartMs = currentPosMs()
             if (trimEndMs in 0..trimStartMs) trimEndMs = -1L // stale end now before start
             updateTrimUi()
             if (queued) commitQueue()
         }
         btnMarkOut.setOnClickListener {
-            if (videoView.isPlaying) { toast(getString(R.string.pause_then_set_end)); return@setOnClickListener }
+            if (isVideoPlaying()) { toast(getString(R.string.pause_then_set_end)); return@setOnClickListener }
             if (trimStartMs < 0) { toast(getString(R.string.set_start_first)); return@setOnClickListener }
-            val pos = videoView.currentPosition.toLong()
+            val pos = currentPosMs()
             if (pos <= trimStartMs) { toast(getString(R.string.end_after_start)); return@setOnClickListener }
             trimEndMs = pos
             updateTrimUi()
@@ -555,38 +564,45 @@ class MediaPreviewActivity : AppCompatActivity() {
 
     private fun mmss(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
 
+    private fun isVideoPlaying(): Boolean = exoPlayer?.isPlaying == true
+    private fun currentPosMs(): Long = (exoPlayer?.currentPosition ?: 0L).coerceAtLeast(0L)
+    private fun videoDurationMs(): Long = (exoPlayer?.duration ?: 0L).takeIf { it > 0L && it != androidx.media3.common.C.TIME_UNSET } ?: 0L
+
+    private fun stopVideo() {
+        currentStreamPath = ""
+        scrubStartedForPath = ""
+        exoPlayer?.stop()
+        exoPlayer?.clearMediaItems()
+    }
+
     private fun togglePlay() {
-        if (videoView.isPlaying) videoView.pause() else videoView.start()
+        val p = exoPlayer ?: return
+        if (p.isPlaying) p.pause() else p.play()
         updatePlayIcon()
     }
 
     private fun seekBy(deltaMs: Int) {
-        val dur = videoView.duration
-        val target = (videoView.currentPosition + deltaMs).coerceIn(0, if (dur > 0) dur else Int.MAX_VALUE)
-        videoView.seekTo(target)
-        seekBar.progress = target
-        txtCur.text = mmss(target.toLong())
+        val p = exoPlayer ?: return
+        val dur = videoDurationMs()
+        val target = (currentPosMs() + deltaMs).coerceIn(0L, if (dur > 0L) dur else Long.MAX_VALUE)
+        p.seekTo(target)
+        seekBar.progress = target.toInt()
+        txtCur.text = mmss(target)
     }
 
     private fun updatePlayIcon() {
-        btnPlay.setImageResource(
-            if (videoView.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
-        )
-        // The capture button only makes sense on a paused frame. INVISIBLE (not GONE) so the transport
-        // group doesn't shift; left alone mid-capture so the spinner / ✓ stay where the tap was.
-        if (!capturing) btnCapture.visibility = if (videoView.isPlaying) View.INVISIBLE else View.VISIBLE
+        val playing = isVideoPlaying()
+        btnPlay.setImageResource(if (playing) R.drawable.ic_lucide_pause else R.drawable.ic_lucide_play)
+        if (!capturing) btnCapture.visibility = if (playing) View.INVISIBLE else View.VISIBLE
     }
 
     /**
      * Save the full-res frame at the paused position as a JPEG in Pictures/Osmosis (see [FrameCapture]).
-     * The offset comes from the proxy the player is streaming; the frame is pulled from the full-res
-     * file, which is never otherwise fetched here. Button → spinner while it runs, ✓ for a moment on
-     * success, then back to the camera icon.
      */
     private fun captureFrame() {
-        if (capturing || videoView.isPlaying) return
+        if (capturing || isVideoPlaying()) return
         val f = shownFile()
-        val ms = videoView.currentPosition.toLong()
+        val ms = currentPosMs()
         capturing = true
         btnCapture.visibility = View.INVISIBLE
         captureSpinner.visibility = View.VISIBLE
@@ -627,8 +643,9 @@ class MediaPreviewActivity : AppCompatActivity() {
     private val tick = object : Runnable {
         override fun run() {
             if (!scrubbing && !isFinishing) {
-                seekBar.progress = videoView.currentPosition
-                txtCur.text = mmss(videoView.currentPosition.toLong())
+                val pos = currentPosMs()
+                seekBar.progress = pos.toInt()
+                txtCur.text = mmss(pos)
             }
             updatePlayIcon()
             main.postDelayed(this, 250)
@@ -672,7 +689,7 @@ class MediaPreviewActivity : AppCompatActivity() {
      */
     private fun startScrubFrames(streamPath: String) {
         scrubFrames.close()
-        val durMs = videoView.duration.toLong()
+        val durMs = videoDurationMs()
         if (durMs < MIN_SCRUB_MS) return
         val at = navIndex
         val cellW = scrubImage.layoutParams.width
@@ -734,9 +751,8 @@ class MediaPreviewActivity : AppCompatActivity() {
     private val scrubRefine = Runnable { if (scrubbing) scrubFrames.request(seekBar.progress.toLong()) }
 
     private fun seekToMs(ms: Long) {
-        val t = ms.toInt()
-        videoView.seekTo(t)
-        seekBar.progress = t
+        exoPlayer?.seekTo(ms)
+        seekBar.progress = ms.toInt()
         txtCur.text = mmss(ms)
     }
 
@@ -753,40 +769,83 @@ class MediaPreviewActivity : AppCompatActivity() {
         startStream(streamCandidates[streamIdx])
     }
 
+    private fun ensurePlayer(): ExoPlayer {
+        exoPlayer?.let { return it }
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(8_000)
+            .setReadTimeoutMs(15_000)
+        val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .build()
+            .apply {
+                repeatMode = Player.REPEAT_MODE_ONE
+                addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(state: Int) {
+                        when (state) {
+                            Player.STATE_BUFFERING -> if (!scrubbing) spinner.visibility = View.VISIBLE
+                            Player.STATE_READY -> {
+                                spinner.visibility = View.GONE
+                                statusText.visibility = View.GONE
+                                val dur = videoDurationMs()
+                                if (dur > 0L) {
+                                    seekBar.max = dur.toInt()
+                                    seekBar.invalidate()
+                                    txtTotal.text = mmss(dur)
+                                }
+                                updatePlayIcon()
+                                main.removeCallbacks(tick)
+                                main.post(tick)
+                                if (currentStreamPath.isNotEmpty() && scrubStartedForPath != currentStreamPath) {
+                                    scrubStartedForPath = currentStreamPath
+                                    startScrubFrames(currentStreamPath)
+                                }
+                            }
+                            else -> Unit
+                        }
+                    }
+
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        updatePlayIcon()
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        val path = currentStreamPath
+                        Log.i(
+                            "Osmosis",
+                            "preview ERROR code=${error.errorCode} msg=${error.message} (candidate ${streamIdx + 1}/${streamCandidates.size}: $path)",
+                        )
+                        if (streamIdx < streamCandidates.size - 1) {
+                            streamIdx++
+                            Log.i("Osmosis", "preview falling back to ${streamCandidates[streamIdx]}")
+                            startStream(streamCandidates[streamIdx])
+                            return
+                        }
+                        showStatus(getString(R.string.cant_play_clip, error.errorCode, 0))
+                    }
+                })
+            }
+        playerView.player = player
+        exoPlayer = player
+        return player
+    }
+
     /**
-     * Stream a clip off the camera (see class doc). The VideoView must be visible before setVideoURI
-     * — a GONE view has no Surface, so MediaPlayer would never prepare. If a listed proxy fails to
-     * decode (missing/foreign container), fall back once to the full-res file.
+     * Stream a clip off the camera using Media3 ExoPlayer (honors `bindProcessToNetwork` via
+     * [DefaultHttpDataSource]). Falls back through [streamCandidates] on error.
      */
     private fun startStream(path: String) {
+        currentStreamPath = path
+        scrubStartedForPath = ""
         val uri = Uri.parse("http://$ip$path")
-        Log.i("Osmosis", "preview stream $uri")
-        videoView.visibility = VideoView.VISIBLE
-        videoView.setVideoURI(uri)
-        videoView.setOnPreparedListener { mp ->
-            Log.i("Osmosis", "preview PREPARED ${mp.videoWidth}x${mp.videoHeight}")
-            mp.isLooping = true
-            spinner.visibility = ProgressBar.GONE
-            videoView.start()
-            seekBar.max = videoView.duration.coerceAtLeast(1)
-            seekBar.invalidate()   // redraw ◇ marks that arrived before the duration scale was known
-            txtTotal.text = mmss(videoView.duration.toLong())
-            updatePlayIcon()
-            main.removeCallbacks(tick)
-            main.post(tick)
-            startScrubFrames(path)   // the candidate that actually opened, so previews match the stream
-        }
-        videoView.setOnErrorListener { _, what, extra ->
-            Log.i("Osmosis", "preview ERROR what=$what extra=$extra (candidate ${streamIdx + 1}/${streamCandidates.size}: $path)")
-            if (streamIdx < streamCandidates.size - 1) {
-                streamIdx++
-                Log.i("Osmosis", "preview falling back to ${streamCandidates[streamIdx]}")
-                startStream(streamCandidates[streamIdx])
-                return@setOnErrorListener true
-            }
-            showStatus(getString(R.string.cant_play_clip, what, extra))
-            true
-        }
+        Log.i("Osmosis", "preview stream (ExoPlayer) $uri")
+        playerView.visibility = View.VISIBLE
+        spinner.visibility = View.VISIBLE
+        statusText.visibility = View.GONE
+        val player = ensurePlayer()
+        player.setMediaItem(MediaItem.fromUri(uri))
+        player.prepare()
+        player.playWhenReady = true
     }
 
     private fun loadPhoto() {
@@ -836,14 +895,18 @@ class MediaPreviewActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (videoView.isPlaying) { videoView.pause(); updatePlayIcon() }
+        exoPlayer?.pause()
+        updatePlayIcon()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         main.removeCallbacks(tick)
         main.removeCallbacks(highlightsRunnable)
-        runCatching { videoView.stopPlayback() }
+        stopVideo()
+        exoPlayer?.release()
+        exoPlayer = null
+        playerView.player = null
         scrubFrames.close()
         imageLoader.shutdown()
     }

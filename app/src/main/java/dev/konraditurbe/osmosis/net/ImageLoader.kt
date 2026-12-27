@@ -72,6 +72,7 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
         private val options: Options,
         private val diskCache: DiskCache?,
     ) : Fetcher {
+        @OptIn(coil.annotation.ExperimentalCoilApi::class)
         override suspend fun fetch(): FetchResult? {
             val path = data.thumbUrlPath
             // 1. Check Coil's disk cache first so re-scrolling or reopening skips the slow camera Wi-Fi.

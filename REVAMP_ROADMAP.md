@@ -7,20 +7,20 @@
 
 ## Project Status
 
-| Field | Value |
-| --- | --- |
-| **App Name** | DJI Mate |
-| **Package / `applicationId`** | `dev.gaurav9372.djimate` *(installs side-by-side with Osmosis)* |
-| **Namespace** | `dev.konraditurbe.osmosis` *(kept intact for clean upstream merges)* |
-| **Fork Repo (`origin`)** | `https://github.com/gaurav9372/DJI-Mate` |
-| **Upstream (`upstream`)** | `https://github.com/KonradIT/osmosis` *(read-only — push set to `no_push`)* |
-| **Active Branch** | `main` *(single local branch, pushed to `origin/main`)* |
-| **Base Version** | `1.6.1-rc2` (`versionCode 47`) |
-| **Target Hardware** | DJI Osmo Action 5 Pro *(primary)* — all `main`-branch Osmo cameras remain supported |
-| **Build Status** | Phase 1 built & installed on Galaxy A55 (`dev.gaurav9372.djimate`, 0 crashes) |
-| **Current Phase** | Phase 1 (non-UX fixes & Cinema Slate + Action Amber theme) |
-| **Test Device** | Samsung Galaxy A55 (`SM-A556E`, Android 17 / API 37) |
-| **Last Updated** | 2026-12-27 |
+| Field                         | Value                                                                               |
+| ----------------------------- | ----------------------------------------------------------------------------------- |
+| **App Name**                  | DJI Mate                                                                            |
+| **Package / `applicationId`** | `dev.gaurav9372.djimate` *(installs side-by-side with Osmosis)*                     |
+| **Namespace**                 | `dev.konraditurbe.osmosis` *(kept intact for clean upstream merges)*                |
+| **Fork Repo (`origin`)**      | `https://github.com/gaurav9372/DJI-Mate`                                            |
+| **Upstream (`upstream`)**     | `https://github.com/KonradIT/osmosis` *(read-only — push set to `no_push`)*         |
+| **Active Branch**             | `main` *(single local branch, pushed to `origin/main`)*                             |
+| **Base Version**              | `1.6.1-rc2` (`versionCode 47`)                                                      |
+| **Target Hardware**           | DJI Osmo Action 5 Pro *(primary)* — all `main`-branch Osmo cameras remain supported |
+| **Build Status**              | Phase 1 built & installed on Galaxy A55 (`dev.gaurav9372.djimate`, 0 crashes)       |
+| **Current Phase**             | Phase 1 (non-UX fixes & Cinema Slate + Action Amber theme)                          |
+| **Test Device**               | Samsung Galaxy A55 (`SM-A556E`, Android 17 / API 37)                                |
+| **Last Updated**              | 2026-12-27                                                                          |
 
 ---
 
@@ -33,7 +33,7 @@
 | Language & SDK | Kotlin `1.9.24`, `compileSdk 36`, `targetSdk 36`, `minSdk 29`, Java 21 | Keep | Matches upstream & modern Android |
 | UI Framework | Plain Android Views + Material `1.10.0` | Refresh Material 3 + `androidx` deps, enable ViewBinding | Low risk, preserves reliable BLE/Wi-Fi protocol layer and eases upstream merges |
 | Image Loading | Custom [ImageLoader.kt](app/src/main/java/dev/konraditurbe/osmosis/net/ImageLoader.kt) (`LruCache(96)`, no downsampling/disk cache/cancellation) | **Coil** | Eliminates scroll jank, adds disk cache + cancellation + smooth crossfades |
-| Video Preview | Legacy `VideoView` in [activity_preview.xml](app/src/main/res/layout/activity_preview.xml) | **Media3 ExoPlayer** | Smooth proxy buffering, accurate scrubbing, modern controls |
+| Video Preview | Legacy `VideoView` in [activity_preview.xml](app/src/main/res/layout/activity_preview.xml) | **Media3 ExoPlayer** *(done)* | Smooth proxy buffering, accurate scrubbing, modern controls |
 | State Management | Monolithic [MainActivity.kt](app/src/main/java/dev/konraditurbe/osmosis/ui/MainActivity.kt) (2,473 lines) | Gradual extraction to `ViewModel` / `StateFlow` | Cleaner UI updates without risking protocol regressions |
 | Compose *(optional)* | None | Optional later via `ComposeView` for new sheets/settings only | Avoids high-risk big-bang rewrite |
 
@@ -100,13 +100,14 @@
 - [ ] Replace Toast-only empty/error messages with proper inline empty/error states and Retry/Action buttons
 
 ### Phase 3 — Pro Media Preview & Player
-- [ ] Replace `VideoView` with **Media3 ExoPlayer** (smooth buffering, accurate scrubbing, mute/speed controls)
-- [ ] Replace emoji `"🔶"` in [HighlightSeekBar.kt](app/src/main/java/dev/konraditurbe/osmosis/ui/HighlightSeekBar.kt) with crisp vector diamond markers
-- [ ] Replace `"["` / `"]"` text buttons with a visual **trim range slider** showing live trimmed duration & estimated file size
-- [ ] Replace Holo-era system drawables with consistent Material vector icons
-- [ ] Add visible **Back button**, **item counter** (`4 / 28`), **Favorite**, **Delete**, and **File Info** controls in preview
-- [ ] Upgrade swipe navigation from raw `GestureDetector.onFling` to smooth slide transitions (`ViewPager2` or animated drag)
-- [ ] Modernize `dialog_rtmp.xml`, Wi-Fi password, and confirmation dialogs into Material 3 bottom sheets with `TextInputLayout` / exposed dropdowns
+- [x] Replace `VideoView` with **Media3 ExoPlayer** (smooth buffering, accurate scrubbing, automatic fallback across proxy candidates)
+- [x] Replace emoji `"🔶"` in [HighlightSeekBar.kt](app/src/main/java/dev/konraditurbe/osmosis/ui/HighlightSeekBar.kt) with crisp vector diamond markers
+- [x] Replace Holo-era system drawables with consistent **Lucide** vector icons (ISC License — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md))
+- [x] Restyle [activity_preview.xml](app/src/main/res/layout/activity_preview.xml) and [dialog_rtmp.xml](app/src/main/res/layout/dialog_rtmp.xml) to match Cinema Slate + Action Amber (`TextInputLayout`, Material spinners, rounded overlay chips)
+- [x] Silence `@ExperimentalCoilApi` warnings in [ImageLoader.kt](app/src/main/java/dev/konraditurbe/osmosis/net/ImageLoader.kt) and deprecated `scaledDensity` / `android.R.string.yes`/`no` warnings
+- [ ] *(Deferred — UX phase)* Replace `"["` / `"]"` text buttons with a visual **trim range slider** showing live trimmed duration & estimated file size
+- [ ] *(Deferred — UX phase)* Add visible **Back button**, **item counter** (`4 / 28`), **Favorite**, **Delete**, and **File Info** controls in preview
+- [ ] *(Deferred — UX phase)* Upgrade swipe navigation from raw `GestureDetector.onFling` to smooth slide transitions (`ViewPager2` or animated drag)
 
 ---
 
@@ -126,3 +127,4 @@
 | 2026-12-27 | Docs | Completed full UI/UX/performance audit; added `REVAMP_ROADMAP.md` and updated `README.md` |
 | 2026-12-27 | Phase 1 | Locked Option A (Cinema Slate + Action Amber); upgraded deps + ViewBinding, Coil + 64 MB disk cache, payload grid updates + async DiffUtil, rounded 1:1 tiles, smooth transitions, collapsed dead gaps, scoped `FLAG_KEEP_SCREEN_ON` |
 | 2026-12-27 | Fix | Fixed Cameras & Gallery screens overlapping after connect (`mainRoot` converted from `LinearLayout` to full-screen `FrameLayout` with deterministic crossfade); added `MaterialToolbar` with Back arrow on Gallery screen |
+| 2026-12-27 | Option 1 | Migrated preview player to **Media3 ExoPlayer `1.4.1`**, adopted **Lucide Icons** (ISC, commercially free), replaced emoji highlight markers with vector diamonds, restyled `activity_preview.xml` & `dialog_rtmp.xml`, cleaned compiler warnings |

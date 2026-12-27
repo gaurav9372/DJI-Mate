@@ -115,7 +115,7 @@
             android:textColor="?attr/colorOnSurface"
             app:backgroundTint="?attr/colorSurfaceVariant"
             app:cornerRadius="16dp"
-            app:icon="@android:drawable/ic_popup_sync"
+            app:icon="@drawable/ic_lucide_refresh"
             app:iconGravity="textStart"
             app:iconTint="?attr/colorOnSurface"
             app:strokeColor="?attr/colorOutline"
