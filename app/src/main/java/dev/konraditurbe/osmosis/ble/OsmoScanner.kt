@@ -8,12 +8,7 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 
 /**
- * BLE scanner for DJI Osmo cameras. Scans with NO hardware filter (the Pocket 3 omits
- * manufacturer data, so a filter could hide the Nano) and classifies in software:
- *  - DJI manufacturer id present -> parse model id, log raw payload (this is how we learn
- *    the Nano's model byte);
- *  - name contains "osmo"/"nano" -> treat as a camera hit;
- *  - anything else -> counted, never named. See below.
+ * Classify in software so a scan without manufacturer data can still match by OUI or name.
  *
  * **Non-matching devices are never logged.** A scan with no hardware filter sees the whole room, and
  * this log is a file we ask testers to send us: one real run came back listing a neighbour's TV, a
@@ -29,14 +24,12 @@ class OsmoScanner(
 ) {
     interface Listener {
         fun onLog(s: String)
-        fun onHit(device: BluetoothDevice, rssi: Int, name: String?, modelGuess: String?, modelId: Int?)
+        fun onHit(device: BluetoothDevice, rssi: Int, name: String?, brand: Brand, modelId: Int?)
     }
 
     private var scanning = false
     private var continuous = false
-    private val seen = HashSet<String>()
-    /** Distinct non-camera devices this scan — reported as a number, never as names. */
-    private var others = 0
+    private var results = CameraScanResults()
 
     fun isScanning() = scanning
 
@@ -48,8 +41,7 @@ class OsmoScanner(
         }
         if (scanning) stop()
         this.continuous = continuous
-        seen.clear()
-        others = 0
+        results = CameraScanResults()
         scanning = true
         val settings = ScanSettings.Builder()
             .setScanMode(if (continuous) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_LATENCY)
@@ -65,64 +57,52 @@ class OsmoScanner(
             adapter.bluetoothLeScanner?.stopScan(cb)
         } catch (_: Exception) {
         }
-        listener.onLog("Scan: stopped ($others other BLE device(s) seen, not logged)")
+        listener.onLog("Scan: stopped (${results.otherCount} other BLE device(s) seen, not logged)")
     }
 
     private val cb = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val dev = result.device
-            val rec = result.scanRecord
-            val name = rec?.deviceName ?: safeName(dev)
+            val address = dev.address
+            if (results.complete(address)) return
 
-            var modelGuess: String? = null
-            var modelId: Int? = null
-            var mfrHex: String? = null
+            val rec = result.scanRecord
             val msd = rec?.manufacturerSpecificData
+            var cid: Int? = null
+            var payload: ByteArray? = null
             if (msd != null) {
                 for (i in 0 until msd.size()) {
-                    val cid = msd.keyAt(i)
-                    val data = msd.valueAt(i) ?: continue
-                    if (BleConstants.isDjiCompanyId(cid)) {
-                        mfrHex = "cid=%04x %s".format(cid, data.joinToString("") { "%02x".format(it) })
-                        val d = BleAdvert.decode(data)
-                        modelId = d.modelId
-                        modelGuess = when {
-                            d.modelId != null ->
-                                BleConstants.MODEL_NAMES[d.modelId] ?: "unknown(0x%04x)".format(d.modelId)
-                            // New format, product type we haven't mapped. Say the number: it is the one
-                            // thing that identifies the camera, and a tester's log then names it for us.
-                            d.newFormat && d.rawProductType != null ->
-                                "unknown(productType=%d)".format(d.rawProductType)
-                            else -> null
-                        }
+                    if (!BleConstants.isDjiCompanyId(msd.keyAt(i))) continue
+                    payload = msd.valueAt(i) ?: continue
+                    cid = msd.keyAt(i)
+                }
+            }
+
+            val decoded = payload?.let(BleAdvert::decode)
+            val hit = results.record(address, rec?.deviceName ?: safeName(dev), decoded) ?: run {
+                // Keep continuous RSSI updates flowing even after first complete hit.
+                if (continuous && decoded != null && results.complete(address)) {
+                    val recName = rec?.deviceName ?: safeName(dev)
+                    val b = Brand.of(address, recName, djiCid = cid != null)
+                    val mId = decoded.modelId
+                    if (b != Brand.UNKNOWN || mId != null) {
+                        listener.onHit(dev, result.rssi, recName, b, mId)
                     }
                 }
+                return
             }
-
-            // Recognize DJI *and* Xtra (rebrand): by OUI (EC:9E:EA)/name via Brand, or — most robustly
-            // — the DJI company id in the mfr data (mfrHex is only set when that cid matched).
-            val brand = Brand.of(dev.address, name, djiCid = mfrHex != null)
-            val looksCamera = brand != Brand.UNKNOWN || modelGuess != null
-
-            val key = dev.address
-            val firstSeen = seen.add(key)
-            if (!firstSeen && !continuous) return
-
-            if (looksCamera) {
-                if (firstSeen) {
-                    listener.onLog(
-                        "HIT [%s] %s rssi=%d name=%s model=%s%s".format(
-                            brand, dev.address, result.rssi, name ?: "?", modelGuess ?: "?",
-                            mfrHex?.let { "  mfr[$it]" } ?: ""
-                        )
-                    )
-                }
-                listener.onHit(dev, result.rssi, name, modelGuess, modelId)
-            } else if (firstSeen) {
-                // Counted, not named — see the class comment. Deliberately covers unnamed devices
-                // too, so the number is an honest "how much did the radio see".
-                others++
+            val modelGuess = when {
+                hit.modelId != null -> BleConstants.MODEL_NAMES[hit.modelId] ?: "unknown(0x%04x)".format(hit.modelId)
+                decoded?.newFormat == true -> "unknown(productType=${decoded.rawProductType})"
+                else -> "?"
             }
+            val mfr = payload?.let { data ->
+                "  mfr[cid=%04x %s]".format(cid, data.joinToString("") { "%02x".format(it) })
+            }.orEmpty()
+            listener.onLog(
+                "HIT [${hit.brand}] $address rssi=${result.rssi} name=${hit.name ?: "?"} model=$modelGuess$mfr"
+            )
+            listener.onHit(dev, result.rssi, hit.name, hit.brand, hit.modelId)
         }
 
         override fun onScanFailed(errorCode: Int) {

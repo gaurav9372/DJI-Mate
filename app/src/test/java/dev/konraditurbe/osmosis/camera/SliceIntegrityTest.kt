@@ -1,5 +1,6 @@
 package dev.konraditurbe.osmosis.camera
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,7 +25,7 @@ class SliceIntegrityTest {
     // Store ids as [CameraSession] keeps them (private there): 0 = SD, 1 = internal.
     private val INTERNAL = 1
 
-    private fun session(port: Int) = CameraSession(log = {}, port = port, tcpPoke = port == 9004)
+    private fun session() = CameraSession(log = {})
 
     private fun raw(fixture: String): ByteArray =
         javaClass.classLoader!!.getResourceAsStream("manifests/$fixture")!!.readBytes()
@@ -79,19 +80,19 @@ class SliceIntegrityTest {
 
     @Test fun `a clean 0-based run has no defect`() {
         val blob = dataFrame(1, 0) + dataFrame(1, 1) + dataFrame(1, 2)
-        assertNull(session(9004).seqDamage(blob, ctr = 1))
+        assertNull(session().seqDamage(blob, ctr = 1))
     }
 
     @Test fun `a run that starts above 0 is a lost head`() {
         val blob = dataFrame(1, 1) + dataFrame(1, 2) + dataFrame(1, 3)
-        val defect = session(9004).seqDamage(blob, ctr = 1)
+        val defect = session().seqDamage(blob, ctr = 1)
         assertNotNull("head loss must be detected", defect)
         assertTrue("defect must name the head: $defect", defect!!.contains("head"))
     }
 
     @Test fun `a skipped seq is a mid-stream gap`() {
         val blob = dataFrame(1, 0) + dataFrame(1, 1) + dataFrame(1, 3)
-        val defect = session(9004).seqDamage(blob, ctr = 1)
+        val defect = session().seqDamage(blob, ctr = 1)
         assertNotNull("a gap must be detected", defect)
         assertTrue("defect must name the gap: $defect", defect!!.contains("gap"))
     }
@@ -99,20 +100,20 @@ class SliceIntegrityTest {
     @Test fun `a restarted answer is not a defect`() {
         // Two answers under one counter in one blob (the retry appends to it): each starts at 0.
         val blob = dataFrame(1, 0) + dataFrame(1, 1) + dataFrame(1, 0) + dataFrame(1, 1)
-        assertNull(session(9004).seqDamage(blob, ctr = 1))
+        assertNull(session().seqDamage(blob, ctr = 1))
     }
 
     @Test fun `only the asked counter is scanned`() {
         val blob = dataFrame(2, 5) + dataFrame(1, 0) + dataFrame(1, 1)
-        assertNull("ctr1's own run is clean", session(9004).seqDamage(blob, ctr = 1))
-        assertNotNull("ctr2's run starts at 5", session(9004).seqDamage(blob, ctr = 2))
+        assertNull("ctr1's own run is clean", session().seqDamage(blob, ctr = 1))
+        assertNotNull("ctr2's run starts at 5", session().seqDamage(blob, ctr = 2))
     }
 
     @Test fun `a damaged scan window ignores earlier answers`() {
         val damaged = dataFrame(1, 3) + dataFrame(1, 4)
         val clean = dataFrame(1, 0) + dataFrame(1, 1)
         val blob = damaged + clean
-        val s = session(9004)
+        val s = session()
         assertNotNull(s.seqDamage(blob, ctr = 1))
         assertNull("the retry's own frames are clean", s.seqDamage(blob, ctr = 1, from = damaged.size))
     }
@@ -126,12 +127,13 @@ class SliceIntegrityTest {
         val firstAt = nthDataFrameAt(clean, ctr = 2, n = 0)
         val mutated = dropFrameAt(clean, firstAt)
 
-        val s = session(9004)
+        val s = session()
         val files = s.collectStoresForTest(clean)
         assertFalse("the clean capture must not be flagged",
             s.lastSliceForTest(INTERNAL)!!.corrupt)
         assertEquals(45, files.size)
 
+        assertFalse("a lost head cannot complete early", s.hasCompleteList(mutated, ctr = 2))
         val damaged = s.collectStoresForTest(mutated)
         val info = s.lastSliceForTest(INTERNAL)!!
         assertTrue("head loss must be flagged corrupt: $info", info.corrupt)
@@ -142,20 +144,40 @@ class SliceIntegrityTest {
     @Test fun `nano capture with a middle chunk dropped is flagged corrupt`() {
         val clean = raw("nano_45.bin")
         val mutated = dropFrameAt(clean, nthDataFrameAt(clean, ctr = 2, n = 8))
-        val s = session(9004)
+        val s = session()
+        assertFalse("the last chunk alone cannot close a gap", s.hasCompleteList(mutated, ctr = 2))
         s.collectStoresForTest(mutated)
         val info = s.lastSliceForTest(INTERNAL)!!
         assertTrue("a mid-stream gap must be flagged corrupt: $info", info.corrupt)
         assertTrue("defect must name the gap: ${info.seqDefect}", info.seqDefect!!.contains("gap"))
     }
 
+    @Test fun `an intact manifest with a damaged frame checksum cannot complete early`() {
+        val raw = raw("nano_45.bin")
+        val at = nthDataFrameAt(raw, ctr = 2, n = 8)
+        val len = (raw[at + 1].toInt() and 0xff) or ((raw[at + 2].toInt() and 3) shl 8)
+        val crc = at + len - 1
+        raw[crc] = (raw[crc].toInt() xor 1).toByte()
+        assertFalse(session().hasCompleteList(raw, ctr = 2))
+    }
+
+    @Test fun `both stores can replace damaged answers without shifting either retry boundary`() {
+        val bad = dataFrame(1, 3) + dataFrame(2, 5)
+        val sd = dataFrame(1, 0)
+        val internal = dataFrame(2, 0)
+        val tail = byteArrayOf(1, 2, 3)
+        val blob = bad + sd + internal + tail
+        val offsets = mapOf(1 to bad.size, 2 to bad.size + sd.size)
+        assertArrayEquals(sd + internal + tail, session().stripDamagedChunks(blob, offsets))
+    }
+
     @Test fun `stripping the damaged answer leaves the retry's bytes alone`() {
-        val s = session(9004)
+        val s = session()
         val bad = dataFrame(1, 3, bodySize = 30)          // the damaged answer's chunk
         val other = dataFrame(2, 0, bodySize = 30)        // the other store's chunk — must survive
         val retry = dataFrame(1, 0, bodySize = 30)        // the retry's own chunk — must survive
         val blob = bad + other + retry
-        val stripped = s.stripDamagedChunks(blob, ctr = 1, before = bad.size)
+        val stripped = s.stripDamagedChunks(blob, mapOf(1 to bad.size))
         assertNull("the stripped slice must be clean", s.seqDamage(stripped, ctr = 1))
         assertEquals("only the damaged chunk goes", blob.size - bad.size, stripped.size)
         // The surviving ctr2 chunk and the retry chunk are still there, in order.
