@@ -113,6 +113,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     private lateinit var selRibbonEta: TextView
     private lateinit var btnSelectPending: TextView
     private lateinit var ctxDownload: View
+    private lateinit var ctxFavorite: View
+    private lateinit var ctxFavoriteIcon: android.widget.ImageView
+    private lateinit var ctxFavoriteLabel: TextView
     private lateinit var btnQuickFav: View
     private lateinit var icQuickFav: android.widget.ImageView
     private lateinit var btnQuickPhotos: View
@@ -2328,11 +2331,12 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             if (dl == null || h == 0L) {
                 main.post { onResult(false) }
             } else {
+                val prev = f.starred
                 ad.setStarredByPath(f.path, on)
                 cmdExec.execute {
                     val ok = runCatching { dl.setFavorite(h, on) }.getOrDefault(false)
                     main.post {
-                        if (!ok) ad.setStarredByPath(f.path, !on)
+                        if (!ok) ad.setStarredByPath(f.path, prev)
                         onResult(ok)
                     }
                 }
@@ -2548,6 +2552,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         selRibbonEta = findViewById(R.id.selRibbonEta)
         btnSelectPending = findViewById(R.id.btnSelectPending)
         ctxDownload = findViewById(R.id.ctxDownload)
+        ctxFavorite = findViewById(R.id.ctxFavorite)
+        ctxFavoriteIcon = findViewById(R.id.ctxFavoriteIcon)
+        ctxFavoriteLabel = findViewById(R.id.ctxFavoriteLabel)
         btnQuickFav = findViewById(R.id.btnQuickFav)
         icQuickFav = findViewById(R.id.icQuickFav)
         btnQuickPhotos = findViewById(R.id.btnQuickPhotos)
@@ -2985,6 +2992,16 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             val dlDisabled = ad.multiSelectedCount() == 0 || ad.hasSavedInMultiSelection()
             ctxDownload.isEnabled = !dlDisabled
             ctxDownload.alpha = if (dlDisabled) 0.35f else 1f
+            val pickedSel = ad.multiSelectedFiles()
+            val favEmpty = pickedSel.isEmpty()
+            ctxFavorite.isEnabled = !favEmpty
+            ctxFavorite.alpha = if (favEmpty) 0.35f else 1f
+            val allFav = !favEmpty && pickedSel.all { it.starred }
+            ctxFavoriteIcon.setImageResource(if (allFav) R.drawable.ic_lucide_heart_fill else R.drawable.ic_lucide_heart)
+            ctxFavoriteIcon.imageTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(this, if (allFav) R.color.osmo_danger else R.color.osmo_ink)
+            )
+            ctxFavoriteLabel.setText(if (allFav) R.string.unfavorite else R.string.favorite)
         }
 
         // Queue tab chrome — completed items always win over pending so green checkmarks never revert
@@ -3369,20 +3386,43 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         if (picked.isEmpty()) return
         val targetStarred = picked.any { !it.starred }
         ad.exitSelectMode()
-        var queued = 0
+        val toChange = mutableListOf<Triple<CameraFile, Long, Boolean>>()
         var skipped = 0
         for (f in picked) {
+            if (f.starred == targetStarred) continue
             val h = if (f.opHandle != 0L) f.opHandle else f.cmdHandle
             if (h == 0L) { skipped++; continue }
-            queued++
+            val prev = f.starred
             ad.setStarredByPath(f.path, targetStarred)
-            cmdExec.execute {
-                val ok = runCatching { dl.setFavorite(h, targetStarred) }.getOrDefault(false)
-                if (!ok) main.post { ad.setStarredByPath(f.path, !targetStarred) }
-            }
+            toChange.add(Triple(f, h, prev))
         }
         val verb = if (targetStarred) "Favorited" else "Unfavorited"
-        toast(if (skipped > 0) "$verb $queued · $skipped unsupported" else "$verb $queued item(s)")
+        if (toChange.isEmpty()) {
+            if (skipped > 0) toast("$skipped unsupported")
+            return
+        }
+        cmdExec.execute {
+            var okCount = 0
+            var failCount = 0
+            val failed = mutableListOf<Pair<String, Boolean>>()
+            for ((f, h, prev) in toChange) {
+                val ok = runCatching { dl.setFavorite(h, targetStarred) }.getOrDefault(false)
+                if (ok) {
+                    okCount++
+                } else {
+                    failCount++
+                    failed.add(f.path to prev)
+                }
+            }
+            main.post {
+                for ((path, prev) in failed) ad.setStarredByPath(path, prev)
+                val parts = mutableListOf<String>()
+                if (okCount > 0) parts.add("$verb $okCount")
+                if (failCount > 0) parts.add("$failCount failed")
+                if (skipped > 0) parts.add("$skipped unsupported")
+                if (parts.isNotEmpty()) toast(parts.joinToString(" · "))
+            }
+        }
     }
 
     private fun onMultiDeleteClicked() {
@@ -3690,7 +3730,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     /** Toggle the camera's ⭐ favorite for [f] (DUML 0x02/0xbf). Optimistic grid badge; the write runs on
      *  the serialized favorite worker and reverts the badge on failure. */
     private fun toggleFavorite(f: CameraFile, dl: MediaSession) {
-        val on = !f.starred
+        val prev = f.starred
+        val on = !prev
         // A drone addresses by file_index; a path camera by its manifest handle, or the manifest-fitted
         // one for photos (a hardcoded Nano formula is why photo favorites failed on the Xtra — see
         // withCmdHandles). opHandle covers handle and file_index; cmdHandle is the photo fallback.
@@ -3699,10 +3740,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         // Optimistic badge only — the camera's manifest is the single source of truth for star state, so a
         // reload shows whatever the camera reports (the Xtra reports none; that's fine, we don't fake it).
         adapter?.setStarredByPath(f.path, on)
-        toast(getString(if (on) R.string.favoriting else R.string.unfavoriting, f.name))
         cmdExec.execute {
             val ok = runCatching { dl.setFavorite(favHandle, on) }.getOrDefault(false)
-            if (!ok) main.post { adapter?.setStarredByPath(f.path, !on); toast(getString(R.string.favorite_failed)) }
+            if (!ok) main.post { adapter?.setStarredByPath(f.path, prev); toast(getString(R.string.favorite_failed)) }
         }
     }
 
