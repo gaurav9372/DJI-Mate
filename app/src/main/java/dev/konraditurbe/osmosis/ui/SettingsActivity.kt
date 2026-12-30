@@ -580,8 +580,9 @@ class SettingsActivity : AppCompatActivity() {
                     row.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                 }
                 Thread {
-                    deleteDirContents(cacheDir)
+                    dev.konraditurbe.osmosis.net.ImageLoader.clearCaches(applicationContext)
                     runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         cacheSizeView.text = formatBytesShort(0L)
                         UiFeedback.show(this@SettingsActivity, getString(R.string.thumb_cache_cleared))
                     }
@@ -593,6 +594,7 @@ class SettingsActivity : AppCompatActivity() {
         Thread {
             val bytes = dirSizeBytes(cacheDir)
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 cacheSizeView.text = formatBytesShort(bytes)
             }
         }.start()
@@ -1024,7 +1026,8 @@ class SettingsActivity : AppCompatActivity() {
     private fun shareLogFile(file: File) {
         Thread {
             runCatching {
-                val dir = File(externalCacheDir, "shared_logs").apply { mkdirs() }
+                val baseCache = externalCacheDir ?: cacheDir
+                val dir = File(baseCache, "shared_logs").apply { mkdirs() }
                 // Keep only the latest staged archive so cache never piles up.
                 dir.listFiles()?.forEach { it.delete() }
                 val gz = File(dir, "${file.name}.gz")
@@ -1039,10 +1042,12 @@ class SettingsActivity : AppCompatActivity() {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     startActivity(Intent.createChooser(intent, getString(R.string.share_logs_chooser)))
                 }
             }.onFailure { t ->
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     UiFeedback.show(this, getString(R.string.share_logs_failed, t.message ?: "error"), longDuration = true)
                 }
             }

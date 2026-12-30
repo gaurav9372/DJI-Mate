@@ -143,7 +143,7 @@ class MediaDownloader(
             u = createPending(f, f.name) ?: run { log("insert failed: ${f.name}"); return Result.FAILED }
             prefs.edit().putString(key, u.toString()).apply()
         }
-        val uri: Uri = u!!
+        val uri: Uri = u
 
         val pfd = runCatching { resolver.openFileDescriptor(uri, "rw") }.getOrNull()
             ?: run { log("open failed: ${f.name}"); prefs.edit().remove(key).apply(); return Result.FAILED }

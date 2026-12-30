@@ -136,11 +136,15 @@ class CameraListAdapter(
         h.row = r
         h.type.text = r.model.name
         if (!r.model.verified) {
-            val d = ContextCompat.getDrawable(ctx, R.drawable.ic_unverified_model)!!.mutate()
-            val s = (15 * ctx.resources.displayMetrics.density).toInt()
-            d.setBounds(0, 0, s, s)
-            h.type.setCompoundDrawablesRelative(null, null, d, null)
-            h.type.compoundDrawablePadding = (6 * ctx.resources.displayMetrics.density).toInt()
+            val d = ContextCompat.getDrawable(ctx, R.drawable.ic_unverified_model)?.mutate()
+            if (d != null) {
+                val s = (15 * ctx.resources.displayMetrics.density).toInt()
+                d.setBounds(0, 0, s, s)
+                h.type.setCompoundDrawablesRelative(null, null, d, null)
+                h.type.compoundDrawablePadding = (6 * ctx.resources.displayMetrics.density).toInt()
+            } else {
+                h.type.setCompoundDrawablesRelative(null, null, null, null)
+            }
         } else {
             h.type.setCompoundDrawablesRelative(null, null, null, null)
         }

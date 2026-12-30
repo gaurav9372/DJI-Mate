@@ -85,7 +85,7 @@ class StatusPillView @JvmOverloads constructor(
             else -> R.drawable.ic_battery
         }
         val battDrawable = if (battIcon == 0) null else
-            ContextCompat.getDrawable(context, battIcon)!!.mutate().also {
+            ContextCompat.getDrawable(context, battIcon)?.mutate()?.also {
                 // Size to the text: height = the text's line box, width kept to the icon's own aspect
                 // (each pill icon is cropped to its glyph), so it reads as tall as the percentage.
                 val fm = batteryText.paint.fontMetricsInt

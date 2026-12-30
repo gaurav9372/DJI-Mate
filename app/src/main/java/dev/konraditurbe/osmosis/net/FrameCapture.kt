@@ -75,7 +75,7 @@ class FrameCapture(
                 if (tf.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true) { track = t; fmt = tf; break }
             }
             if (track < 0 || fmt == null) { log("capture: no video track in $url"); return null }
-            val mime = fmt.getString(MediaFormat.KEY_MIME)!!
+            val mime = fmt.getString(MediaFormat.KEY_MIME) ?: run { log("capture: missing mime in $url"); return null }
             log("capture: track $mime ${fmt.getInteger(MediaFormat.KEY_WIDTH)}x${fmt.getInteger(MediaFormat.KEY_HEIGHT)}" +
                 " profile=${fmt.intOrNull(MediaFormat.KEY_PROFILE)} level=${fmt.intOrNull(MediaFormat.KEY_LEVEL)}" +
                 " fps=${fmt.intOrNull(MediaFormat.KEY_FRAME_RATE)} rot=${fmt.intOrNull(MediaFormat.KEY_ROTATION)}" +
@@ -137,7 +137,7 @@ class FrameCapture(
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(10_000)
                     if (inIdx >= 0) {
-                        val buf = codec.getInputBuffer(inIdx)!!
+                        val buf = codec.getInputBuffer(inIdx) ?: continue
                         val size = extractor.readSampleData(buf, 0)
                         val pts = extractor.sampleTime
                         // Stop feeding a little past the target: a reordered (B) frame at the target

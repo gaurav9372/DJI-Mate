@@ -421,7 +421,7 @@ class CameraSession(
         // second crash propagates: the caller logs it with frames and stops blaming the card.
         var result = runCatching { queryNewestPage(mode) }
         if (result.isFailure) {
-            val err = result.exceptionOrNull()!!
+            val err = result.exceptionOrNull() ?: IllegalStateException("unknown list error")
             log("datalink: list collection CRASHED (${err::class.java.name}: ${err.message}) — " +
                 "retrying once in a fresh session")
             err.stackTrace.take(10).forEach { log("    at $it") }

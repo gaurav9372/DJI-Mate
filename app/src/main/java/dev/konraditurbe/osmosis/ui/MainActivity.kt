@@ -724,13 +724,20 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     override fun onDestroy() {
         super.onDestroy()
         main.removeCallbacks(homeSlideRunnable)
+        main.removeCallbacks(wifiLostCheck)
+        main.removeCallbacks(pruneStaleRunnable)
+        main.removeCallbacks(scanBurstEnd)
         findDeviceSheet?.dismiss()
         dev.konraditurbe.osmosis.net.DownloadBridge.clearCallbacks()
         // Deliberately NOT closing the log file here: GPS sync runs as a foreground service and the
         // user is usually out with the Activity long gone, so the file has to stay open for it. Every
         // line is flushed, so nothing is lost if the process dies; the toggle closes it explicitly.
         stopKeepalive()
-        datalink?.close()
+        val closingDatalink = datalink
+        datalink = null
+        if (closingDatalink != null) {
+            Thread { runCatching { closingDatalink.close() } }.start()
+        }
         rtmp?.stop()
         scanner?.stop()
         gattClient?.disconnect()
@@ -739,6 +746,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         adapter?.release()
         imageLoader?.shutdown()
         metaLoader?.shutdown()
+        cmdExec.shutdownNow()
     }
 
     private var scanBurstActive = false
@@ -4479,7 +4487,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     /** gzip the log into external cache and hand a content:// URI to the system share sheet. */
     private fun shareLogGzipped(log: java.io.File) {
         runCatching {
-            val dir = java.io.File(externalCacheDir, "shared_logs").apply { mkdirs() }
+            val baseCache = externalCacheDir ?: cacheDir
+            val dir = java.io.File(baseCache, "shared_logs").apply { mkdirs() }
             val gz = java.io.File(dir, log.name + ".gz")
             java.util.zip.GZIPOutputStream(gz.outputStream().buffered()).use { out ->
                 log.inputStream().buffered().use { it.copyTo(out) }

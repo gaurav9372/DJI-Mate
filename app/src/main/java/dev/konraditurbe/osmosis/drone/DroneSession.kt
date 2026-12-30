@@ -251,7 +251,7 @@ class DroneSession(
     private fun chunksComplete(chunks: Map<Int, DroneManifest.Chunk>): Boolean {
         if (0 !in chunks) return false
         val last = chunks.keys.max()
-        return (0..last).all { it in chunks } && chunks[last]!!.isFinal
+        return (0..last).all { it in chunks } && chunks[last]?.isFinal == true
     }
 
     // ---- thumbnails over the datalink --------------------------------------------------------------

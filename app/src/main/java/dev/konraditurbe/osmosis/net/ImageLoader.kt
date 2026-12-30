@@ -167,6 +167,14 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
             }
         }
 
+        /** Safely clears both Coil memory and disk caches without corrupting an open DiskLruCache journal. */
+        @OptIn(coil.annotation.ExperimentalCoilApi::class)
+        fun clearCaches(context: Context) {
+            val coil = ensureCoil(context)
+            coil.memoryCache?.clear()
+            coil.diskCache?.clear()
+        }
+
         /** App-wide Coil singleton so memory and disk caches are shared across gallery & preview. */
         fun ensureCoil(context: Context): CoilImageLoader {
             coilInstance?.let { return it }

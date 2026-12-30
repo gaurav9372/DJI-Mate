@@ -292,7 +292,18 @@ class GpsService : Service(), RsdkController.Listener {
         stopSelf()
     }
 
-    override fun onDestroy() { super.onDestroy(); main.removeCallbacks(pushTick) }
+    override fun onDestroy() {
+        main.removeCallbacks(pushTick)
+        runCatching { locationManager?.removeUpdates(locListener) }
+        runCatching { locationManager?.unregisterGnssStatusCallback(gnssCallback) }
+        if (started) {
+            started = false
+            currentMac = null
+            GpsSyncState.set(GpsSyncState.Phase.STOPPED)
+            runCatching { rsdk.disconnect() }
+        }
+        super.onDestroy()
+    }
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
