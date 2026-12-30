@@ -132,9 +132,13 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     private lateinit var qTotalBytes: TextView
     private lateinit var qTotalDone: TextView
     private lateinit var qFooter: View
+    private lateinit var qFooterMetaRow: View
     private lateinit var qFooterCount: TextView
     private lateinit var qFooterTotal: TextView
-    private lateinit var btnQueueCancel: View
+    private lateinit var qActiveActionsRow: View
+    private lateinit var btnQueueDownloadAll: com.google.android.material.button.MaterialButton
+    private lateinit var btnQueuePause: com.google.android.material.button.MaterialButton
+    private lateinit var btnQueueCancel: com.google.android.material.button.MaterialButton
     private lateinit var btnQueueClear: View
     private lateinit var tabQueueBadge: TextView
     private lateinit var infoCamModel: TextView
@@ -188,7 +192,6 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         ConnectionSheetController(this) {
             if (connecting || offloadMode) {
                 teardownOffload()
-                toast("Connection cancelled")
                 if (gridGroup.visibility != View.VISIBLE) startCameraScan(select = true)
             }
         }
@@ -1532,23 +1535,21 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     }
 
     private fun switchToSelector(force: Boolean = false) {
-        if (!force && downloadRunning) {
+        if (!force && (downloadRunning || downloadPaused)) {
             AlertDialog.Builder(this)
                 .setTitle("Stop active download?")
                 .setMessage("Disconnecting from the camera will cancel your active download. Finished files stay saved on your phone.")
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton("Disconnect") { _, _ ->
                     cancelDownloadRequested = true
+                    pauseDownloadRequested = false
                     dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
                     switchToSelector(force = true)
                 }
                 .show()
             return
         }
-        if (downloadRunning || dev.konraditurbe.osmosis.net.DownloadBridge.running) {
-            cancelDownloadRequested = true
-            dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
-        }
+        cleanupDownloadOnDisconnect()
         // Returning to the overview must fully release the current camera — GATT, datalink, WiFi binding,
         // AND the 1 Hz BLE keepalive. Leaving the old GATT connected (+ keepalive pinging it) kept the
         // camera from re-advertising ("not available" on rescan) and wedged the next camera's connect on
@@ -2293,6 +2294,12 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             toast(getString(R.string.no_media_found, pillName()))
             return
         }
+        if (preserveFilters && adapter != null && files.isNotEmpty()) {
+            adapter?.replaceFiles(files)
+            galEmptyWrap.visibility = if (adapter?.visibleFiles().isNullOrEmpty()) View.VISIBLE else View.GONE
+            updateQueueAndSelectionUi()
+            return
+        }
         imageLoader?.shutdown()
         metaLoader?.shutdown()
         adapter?.release()
@@ -2560,8 +2567,12 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         qTotalBytes = findViewById(R.id.qTotalBytes)
         qTotalDone = findViewById(R.id.qTotalDone)
         qFooter = findViewById(R.id.qFooter)
+        qFooterMetaRow = findViewById(R.id.qFooterMetaRow)
         qFooterCount = findViewById(R.id.qFooterCount)
         qFooterTotal = findViewById(R.id.qFooterTotal)
+        qActiveActionsRow = findViewById(R.id.qActiveActionsRow)
+        btnQueueDownloadAll = findViewById(R.id.btnQueueDownloadAll)
+        btnQueuePause = findViewById(R.id.btnQueuePause)
         btnQueueCancel = findViewById(R.id.btnQueueCancel)
         btnQueueClear = findViewById(R.id.btnQueueClear)
         tabQueueBadge = findViewById(R.id.tabQueueBadge)
@@ -2597,7 +2608,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         btnSelectAll.setOnClickListener {
             maybeHaptic(it)
             val skipped = adapter?.selectAllVisibleMulti() ?: 0
-            if (skipped > 0) toast("Skipped $skipped burst — open burst to pick a frame")
+            if (skipped > 0) toast("Skipped $skipped burst. Open it to pick a frame.")
         }
         btnSelectPending.setOnClickListener { maybeHaptic(it); adapter?.selectAllVisiblePendingMulti() }
         galDlRibbon.setOnClickListener { showTab(HomeTab.QUEUE) }
@@ -2646,8 +2657,33 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             val queued = ad.queueMultiSelectedAndExit()
             if (queued.isNotEmpty()) {
                 if (downloadRunning) {
-                    dlPendingAutoStart = true
-                    toast("Added ${queued.size} clip(s) to Queue (will start after current batch)")
+                    val queuedPaths = queued.mapTo(HashSet()) { it.path }
+                    val extras = ad.selectedEntriesWithKeys()
+                        .filter { it.first in queuedPaths }
+                        .map { (k, f, t) -> k to MediaDownloader.Job(f, t) }
+                    val appended = dev.konraditurbe.osmosis.net.DownloadBridge.enqueue(extras)
+                    if (appended) {
+                        var addedBytes = 0L
+                        for ((k, j) in extras) {
+                            if (k !in dlSessionOrder) {
+                                dlSessionOrder.add(k)
+                                val sz = if (j.trim != null && j.file.durationSec > 0) {
+                                    (j.file.sizeBytes * j.trim.durationMs / (j.file.durationSec * 1000L)).coerceAtLeast(1L)
+                                } else j.file.sizeBytes.coerceAtLeast(0L)
+                                addedBytes += sz
+                            }
+                        }
+                        dlPendingExtraBytes += addedBytes
+                        dlSessionTotalCount = dlSessionOrder.size.coerceAtLeast(dlSessionTotalCount + extras.size)
+                        val liveTotal = dlCurrentSessionTotalBytes + dlPendingExtraBytes
+                        renderTotalProgressHeader(dlLastOverallDoneBytes, liveTotal, dlCurrentSessionDoneCount, dlSessionTotalCount)
+                        updateQueueAndSelectionUi()
+                        toast("Added ${queued.size} clip(s) to Queue")
+                    } else {
+                        dlPendingAutoStart = true
+                        dev.konraditurbe.osmosis.net.DownloadBridge.hasMoreQueued.set(true)
+                        toast("Added ${queued.size} clip(s) to Queue (will start next)")
+                    }
                 } else {
                     toast(getString(R.string.downloading_in_bg, queued.size))
                     onDownloadClicked()
@@ -2660,15 +2696,64 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         btnQueueClear.setOnClickListener {
             dlCompletedRows.clear()
             dlCompletedKeys.clear()
+            dlSessionOrder.clear()
+            dlProgressMap.clear()
+            downloadPaused = false
+            pauseDownloadRequested = false
             adapter?.clearQueue()
             updateQueueAndSelectionUi()
         }
-        btnQueueCancel.setOnClickListener {
-            cancelDownloadRequested = true
-            dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
-            toast("Cancelling download…")
+        btnQueuePause.setOnClickListener {
+            if (downloadRunning) {
+                pauseDownloadRequested = true
+                dev.konraditurbe.osmosis.net.DownloadService.pause(this)
+            } else if (downloadPaused) {
+                if (dev.konraditurbe.osmosis.net.DownloadBridge.running) {
+                    main.postDelayed({
+                        if (!isFinishing && !isDestroyed && !downloadRunning) {
+                            downloadPaused = false
+                            pauseDownloadRequested = false
+                            onDownloadClicked()
+                        }
+                    }, 120L)
+                } else {
+                    downloadPaused = false
+                    pauseDownloadRequested = false
+                    onDownloadClicked()
+                }
+            }
         }
-        findViewById<View>(R.id.btnQueueDownloadAll).setOnClickListener { onDownloadClicked() }
+        btnQueueCancel.setOnClickListener {
+            if (downloadRunning) {
+                cancelDownloadRequested = true
+                pauseDownloadRequested = false
+                dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
+            } else if (downloadPaused) {
+                val ad = adapter
+                val paths = ad?.selectedEntriesWithKeys()?.map { it.second.path }.orEmpty()
+                if (paths.isNotEmpty()) {
+                    Thread { MediaDownloader.discardPartialFiles(applicationContext, paths) }.start()
+                }
+                val saved = dlCompletedRows.size.coerceAtLeast(dlSessionSavedCount)
+                val totalQueued = (dlCompletedRows.size + paths.size).coerceAtLeast(saved)
+                val doneBytes = dlCompletedRows.sumOf { it.sizeBytes }
+                val elapsedSec = ((System.currentTimeMillis() - dlSessionStartedMs) / 1000L).coerceAtLeast(1L)
+                downloadPaused = false
+                pauseDownloadRequested = false
+                cancelDownloadRequested = false
+                dlSessionOrder.clear()
+                dlProgressMap.clear()
+                dlActiveKey = null
+                dlLastOverallPct = 0
+                ad?.clearQueue()
+                ad?.clearAllDownloadProgress()
+                updateQueueAndSelectionUi()
+                if (!isFinishing && !isDestroyed) {
+                    showDownloadSummarySheet(saved, doneBytes, elapsedSec, cancelled = true, totalQueued = totalQueued)
+                }
+            }
+        }
+        btnQueueDownloadAll.setOnClickListener { onDownloadClicked() }
 
         // Bottom tab bar
         findViewById<View>(R.id.tabBtnGallery).setOnClickListener { showTab(HomeTab.GALLERY) }
@@ -2712,6 +2797,16 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     }
 
     @Volatile private var cancelDownloadRequested = false
+    @Volatile private var pauseDownloadRequested = false
+    private var downloadPaused = false
+    private var dlSessionTotalCount = 0
+    private var dlSessionSavedCount = 0
+    private var dlSessionStartedMs = 0L
+    @Volatile private var dlPendingExtraBytes = 0L
+    @Volatile private var dlLastOverallDoneBytes = 0L
+    @Volatile private var dlCurrentSessionTotalBytes = 0L
+    @Volatile private var dlCurrentSessionDoneCount = 0
+    private val dlSessionOrder = mutableListOf<String>()
 
     private fun refreshMediaLibrary() {
         val dl = datalink
@@ -2720,18 +2815,32 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             toast(getString(R.string.not_connected))
             return
         }
-        if (downloadRunning) {
+        if (loadingManifest || refreshInFlight) {
             galSwipeRefresh.isRefreshing = false
-            toast("Wait for download to finish before refreshing")
             return
         }
+        if (downloadRunning || downloadPaused) {
+            galSwipeRefresh.isRefreshing = false
+            toast(if (downloadPaused) "Resume or cancel your paused download before refreshing" else "Wait for download to finish before refreshing")
+            return
+        }
+        refreshInFlight = true
+        val gen = datalinkGen.get()
         cmdExec.execute {
             val fresh = runCatching { applyStorageAndSort(dl.fetchFileList("192.168.2.1")) }.getOrNull()
             main.post {
+                refreshInFlight = false
                 galSwipeRefresh.isRefreshing = false
+                if (isFinishing || isDestroyed || gen != datalinkGen.get() || datalink !== dl) return@post
                 if (fresh != null) {
-                    showGrid(fresh, preserveFilters = true, reached = true)
-                    toast("Gallery refreshed")
+                    val existing = adapter
+                    if (existing != null && fresh.isNotEmpty()) {
+                        existing.replaceFiles(fresh)
+                        galEmptyWrap.visibility = if (existing.visibleFiles().isEmpty()) View.VISIBLE else View.GONE
+                        updateQueueAndSelectionUi()
+                    } else {
+                        showGrid(fresh, preserveFilters = true, reached = true)
+                    }
                 } else {
                     toast("Couldn't refresh media list")
                 }
@@ -2827,7 +2936,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         val (maxSize, maxDur) = ad?.rangeCaps() ?: (100 to 60)
         val activeFilterCount = ad?.filterOptions?.activeCount(maxSize, maxDur) ?: 0
         galFilterDot.visibility = if (activeFilterCount > 0) View.VISIBLE else View.GONE
-        galSwipeRefresh.isEnabled = ad?.selectMode != true
+        galSwipeRefresh.isEnabled = ad?.selectMode != true && !loadingManifest && !downloadRunning && !downloadPaused
     }
 
     private fun resetGalleryChips() {
@@ -2865,7 +2974,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 }
             }
         }
-        galSwipeRefresh.isEnabled = !inSelect
+        galSwipeRefresh.isEnabled = !inSelect && !loadingManifest && !downloadRunning && !downloadPaused
 
         if (inSelect && ad != null) {
             val bytes = ad.multiSelectedBytes()
@@ -2878,27 +2987,67 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             ctxDownload.alpha = if (dlDisabled) 0.35f else 1f
         }
 
-        // Queue tab chrome
+        // Queue tab chrome — completed items always win over pending so green checkmarks never revert
         val qEntries = ad?.selectedEntriesWithKeys().orEmpty()
-        val pendingKeys = qEntries.map { it.first }.toSet()
-        val pendingRows = qEntries.map { (key, file, trim) ->
+        val pendingRows = qEntries.filter { (key, _, _) -> key !in dlCompletedKeys }.map { (key, file, trim) ->
             val sz = if (trim != null && file.durationSec > 0) {
                 (file.sizeBytes * trim.durationMs / (file.durationSec * 1000L)).coerceAtLeast(1L)
             } else file.sizeBytes.coerceAtLeast(0L)
             QueueRow(key, file, trim, sz, dlProgressMap[key] ?: 0, done = false)
         }
-        val completedRows = dlCompletedRows.filter { it.key !in pendingKeys }
-        val rows = pendingRows + completedRows
+        val completedRows = dlCompletedRows.toList()
+        val rows = if (dlSessionOrder.isNotEmpty()) {
+            val byKey = LinkedHashMap<String, QueueRow>()
+            for (r in pendingRows) byKey[r.key] = r
+            for (r in completedRows) byKey[r.key] = r
+            val ordered = mutableListOf<QueueRow>()
+            val seen = HashSet<String>()
+            for (k in dlSessionOrder) {
+                val r = byKey[k] ?: continue
+                ordered.add(r)
+                seen.add(k)
+            }
+            for (r in byKey.values) {
+                if (seen.add(r.key)) ordered.add(r)
+            }
+            ordered
+        } else {
+            pendingRows + completedRows
+        }
         val hasQ = rows.isNotEmpty()
         val hasPending = pendingRows.isNotEmpty()
         queueEmptyWrap.visibility = if (hasQ) View.GONE else View.VISIBLE
         queueListRv.visibility = if (hasQ) View.VISIBLE else View.GONE
-        btnQueueCancel.visibility = if (downloadRunning) View.VISIBLE else View.GONE
-        btnQueueClear.visibility = if (!downloadRunning && hasQ) View.VISIBLE else View.GONE
-        qTotalCard.visibility = if (downloadRunning) View.VISIBLE else View.GONE
-        qFooter.visibility = if (!downloadRunning && hasPending) View.VISIBLE else View.GONE
+        val showActive = downloadRunning || downloadPaused
+        btnQueueClear.visibility = if (!showActive && hasQ) View.VISIBLE else View.GONE
+        qTotalCard.visibility = if (showActive) View.VISIBLE else View.GONE
+        qFooter.visibility = if (showActive || hasPending) View.VISIBLE else View.GONE
+        qFooterMetaRow.visibility = if (!showActive && hasPending) View.VISIBLE else View.GONE
+        btnQueueDownloadAll.visibility = if (!showActive && hasPending) View.VISIBLE else View.GONE
+        qActiveActionsRow.visibility = if (showActive) View.VISIBLE else View.GONE
+        if (downloadPaused) {
+            btnQueuePause.text = "Resume"
+            btnQueuePause.setIconResource(R.drawable.ic_lucide_play)
+            btnQueuePause.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(this, R.color.osmo_accent)
+            )
+            val onAcc = ContextCompat.getColor(this, R.color.osmo_on_accent)
+            btnQueuePause.setTextColor(onAcc)
+            btnQueuePause.iconTint = android.content.res.ColorStateList.valueOf(onAcc)
+            btnQueuePause.strokeWidth = 0
+        } else {
+            btnQueuePause.text = "Pause"
+            btnQueuePause.setIconResource(R.drawable.ic_lucide_pause)
+            btnQueuePause.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(this, R.color.osmo_surface_dim)
+            )
+            val ink = ContextCompat.getColor(this, R.color.osmo_ink)
+            btnQueuePause.setTextColor(ink)
+            btnQueuePause.iconTint = android.content.res.ColorStateList.valueOf(ink)
+            btnQueuePause.strokeWidth = (1 * resources.displayMetrics.density).toInt()
+        }
 
-        queueAdapter?.submit(rows, downloadRunning)
+        queueAdapter?.submit(rows, showActive, downloadPaused)
         val totalBytes = pendingRows.sumOf { it.sizeBytes }
         qFooterCount.text = getString(R.string.queue_clip_count, pendingRows.size)
         qFooterTotal.text = getString(R.string.total_size_label, fmtBytes(totalBytes))
@@ -3014,7 +3163,6 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             },
             onRefresh = {
                 startCameraScan(select = false, lowLatency = true)
-                toast("Refreshing nearby devices…")
             },
             onOpenAllDevices = {
                 homeGroup.visibility = View.GONE
@@ -3028,7 +3176,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 if (row != null) {
                     onCamRowClick(row)
                 } else {
-                    toast("Camera went out of range — please refresh")
+                    toast("Camera went out of range. Please refresh.")
                 }
             },
             onDismiss = {
@@ -3065,24 +3213,45 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         }
     }
 
+    private fun cleanupDownloadOnDisconnect() {
+        if (downloadRunning || dev.konraditurbe.osmosis.net.DownloadBridge.running) {
+            cancelDownloadRequested = true
+            pauseDownloadRequested = false
+            dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
+        } else if (downloadPaused) {
+            val paths = adapter?.selectedEntriesWithKeys()?.map { it.second.path }.orEmpty()
+            if (paths.isNotEmpty()) {
+                Thread { MediaDownloader.discardPartialFiles(applicationContext, paths) }.start()
+            }
+        }
+        downloadPaused = false
+        pauseDownloadRequested = false
+        dlSessionOrder.clear()
+        dlCompletedRows.clear()
+        dlCompletedKeys.clear()
+        dlProgressMap.clear()
+        dlActiveKey = null
+        dlLastOverallPct = 0
+        dlSessionTotalCount = 0
+        dlSessionSavedCount = 0
+    }
+
     private fun switchToHome(force: Boolean = false) {
-        if (!force && downloadRunning) {
+        if (!force && (downloadRunning || downloadPaused)) {
             AlertDialog.Builder(this)
                 .setTitle("Stop active download?")
                 .setMessage("Disconnecting from the camera will cancel your active download. Finished files stay saved on your phone.")
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton("Disconnect") { _, _ ->
                     cancelDownloadRequested = true
+                    pauseDownloadRequested = false
                     dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
                     switchToHome(force = true)
                 }
                 .show()
             return
         }
-        if (downloadRunning || dev.konraditurbe.osmosis.net.DownloadBridge.running) {
-            cancelDownloadRequested = true
-            dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
-        }
+        cleanupDownloadOnDisconnect()
         teardownOffload()
         activeTab = HomeTab.GALLERY
         selectorGroup.visibility = View.GONE
@@ -3434,6 +3603,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
      */
     private var connectT0Ms = 0L
     private var loadingManifest = false
+    @Volatile private var refreshInFlight = false
     private var connectGattMs = 0L
     private var connectPairMs = 0L
     private var connectWifiMs = 0L
@@ -3665,8 +3835,17 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         }
     }
 
-    private fun toast(s: String) =
-        main.post { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show() }
+    private fun toastAnchor(): View? {
+        if (::gridGroup.isInitialized && gridGroup.visibility == View.VISIBLE) {
+            if (::selContextWrap.isInitialized && selContextWrap.visibility == View.VISIBLE) return selContextWrap
+            if (::galDlRibbon.isInitialized && activeTab == HomeTab.GALLERY && galDlRibbon.visibility == View.VISIBLE) return galDlRibbon
+            if (::qFooter.isInitialized && activeTab == HomeTab.QUEUE && qFooter.visibility == View.VISIBLE) return qFooter
+            if (::bottomTabBar.isInitialized && bottomTabBar.visibility == View.VISIBLE) return bottomTabBar
+        }
+        return null
+    }
+
+    private fun toast(s: String) = UiFeedback.show(this, s, anchorProvider = ::toastAnchor)
 
     /**
      * Pick a transfer back up after the AP dropped and we got it back.
@@ -3686,7 +3865,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
 
     private fun onDownloadClicked() {
         // Re-entrancy guard. Main-thread confined, so a plain read/write is enough.
-        if (downloadRunning) {
+        if (downloadRunning || dev.konraditurbe.osmosis.net.DownloadBridge.running) {
             logLine("Download already running — ignoring the extra tap.")
             return
         }
@@ -3701,9 +3880,37 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         }
         val trimmed = jobs.count { it.trim != null }
         logLine("Downloading ${jobs.size} item(s)${if (trimmed > 0) " ($trimmed trimmed)" else ""} to gallery...")
+        val isResuming = dlCompletedRows.isNotEmpty()
         cancelDownloadRequested = false
+        pauseDownloadRequested = false
+        downloadPaused = false
         val startedMs = System.currentTimeMillis()
+        dlPendingExtraBytes = 0L
+        if (!isResuming) {
+            dlSessionStartedMs = startedMs
+            dlSessionTotalCount = jobs.size
+            dlSessionSavedCount = 0
+            dlLastOverallDoneBytes = 0L
+            dlCurrentSessionDoneCount = 0
+            dlCurrentSessionTotalBytes = 0L
+            dlSessionOrder.clear()
+            dlSessionOrder.addAll(keys)
+        } else {
+            for (k in keys) if (k !in dlSessionOrder) dlSessionOrder.add(k)
+            dlSessionTotalCount = (dlCompletedRows.size + jobs.size).coerceAtLeast(dlSessionTotalCount)
+        }
+        val liveJobs = java.util.Collections.synchronizedList(jobs.toMutableList())
+        val liveKeys = java.util.Collections.synchronizedList(keys.toMutableList())
         val doneKeys = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val batchFailedKeys = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        val priorDoneCount = dlCompletedRows.size
+        val priorDoneBytes = dlCompletedRows.sumOf { it.sizeBytes }
+        var batchSaved = 0
+        var batchSkipped = 0
+        var batchFailed = 0
+        var batchWasPaused = false
+        var batchWasCancelled = false
+        var batchTotalBytes = 0L
         val listener = object : MediaDownloader.Progress {
             private var totalBytes = 0L
             private var fileTotal = 0L
@@ -3713,8 +3920,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             private var lastF = -1
 
             override fun onFileDone(index: Int, done: Boolean) {
-                val key = keys.getOrNull(index)
-                val job = jobs.getOrNull(index)
+                val key = liveKeys.getOrNull(index)
+                val job = liveJobs.getOrNull(index)
                 if (done && key != null) {
                     doneKeys.add(key)
                     savedCount++
@@ -3725,40 +3932,65 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                         (job.file.sizeBytes * job.trim.durationMs / (job.file.durationSec * 1000L)).coerceAtLeast(1L)
                     } else (job?.file?.sizeBytes ?: 0L).coerceAtLeast(0L)
                     main.post {
+                        if (dlActiveKey == key) dlActiveKey = null
                         dlBatchSaved = savedCount
+                        dlCurrentSessionDoneCount = priorDoneCount + savedCount
                         dlProgressMap.remove(key)
                         if (job != null && dlCompletedKeys.add(key)) {
                             dlCompletedRows.add(QueueRow(key, job.file, job.trim, sz, 100, done = true))
                         }
+                        adapter?.dequeuePaths(listOf(key))
                         queueAdapter?.markDone(key)
                         if (isFullOriginal) adapter?.markDownloaded(key)
+                        updateQueueAndSelectionUi()
                     }
+                } else if (!done && key != null) {
+                    batchFailedKeys.add(key)
+                }
+            }
+
+            override fun onQueueExpanded(newTotalFiles: Int, newTotalBytes: Long) {
+                count = newTotalFiles
+                totalBytes = newTotalBytes
+                dlBatchTotalBytes = newTotalBytes
+                dlPendingExtraBytes = 0L
+                val grandTotal = priorDoneBytes + newTotalBytes
+                dlCurrentSessionTotalBytes = grandTotal
+                val totalFilesAll = priorDoneCount + newTotalFiles
+                dlSessionTotalCount = totalFilesAll.coerceAtLeast(dlSessionTotalCount)
+                lastO = -1
+                main.post {
+                    val doneSoFar = priorDoneCount + savedCount
+                    dlCurrentSessionDoneCount = doneSoFar
+                    renderTotalProgressHeader(dlLastOverallDoneBytes, grandTotal, doneSoFar, dlSessionTotalCount)
+                    updateQueueAndSelectionUi()
                 }
             }
 
             override fun onStart(totalFiles: Int, tb: Long) {
-                totalBytes = tb; count = totalFiles; dlBatchTotalBytes = tb; dlBatchSaved = 0; dlLastOverallPct = 0
+                totalBytes = tb; count = totalFiles; dlBatchTotalBytes = tb; dlBatchSaved = 0
+                val grandTotal = priorDoneBytes + tb + dlPendingExtraBytes
+                dlCurrentSessionTotalBytes = grandTotal
+                dlLastOverallDoneBytes = priorDoneBytes
+                dlCurrentSessionDoneCount = priorDoneCount
                 main.post {
-                    dlCompletedRows.clear()
-                    dlCompletedKeys.clear()
+                    if (!isResuming) {
+                        dlCompletedRows.clear()
+                        dlCompletedKeys.clear()
+                        dlLastOverallPct = 0
+                    }
+                    renderTotalProgressHeader(priorDoneBytes, grandTotal, priorDoneCount, priorDoneCount + totalFiles)
                     updateQueueAndSelectionUi()
-                    qTotalLabel.text = getString(R.string.total_progress_pct, 0)
-                    qTotalBar.progress = 0
-                    qTotalBytes.text = "0 B / ${fmtBytes(tb)}"
-                    qTotalDone.text = "0 done"
-                    galDlRibbonFiles.text = "0 / $totalFiles files"
-                    galDlRibbonRem.text = "· ${fmtBytes(tb)} left"
-                    galDlRibbonPct.text = "0%"
-                    galDlRibbonFill.layoutParams = galDlRibbonFill.layoutParams.apply { width = 0 }
                 }
             }
 
             override fun onFileStart(index: Int, name: String, fileBytes: Long) {
                 fileTotal = fileBytes; lastF = -1
-                val key = keys.getOrNull(index)
+                val key = liveKeys.getOrNull(index)
                 dlActiveKey = key
                 if (key != null) {
                     main.post {
+                        if (key in dlCompletedKeys) return@post
                         dlProgressMap[key] = 0
                         adapter?.setDownloadProgress(key, 0)
                         queueAdapter?.updateProgress(key, 0)
@@ -3767,67 +3999,55 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             }
 
             override fun onTick(fileDone: Long, overallDone: Long) {
-                val op = if (totalBytes > 0) (overallDone * 100 / totalBytes).toInt().coerceIn(0, 100) else 0
+                val grandDone = priorDoneBytes + overallDone
+                val grandTotal = priorDoneBytes + totalBytes + dlPendingExtraBytes
+                dlCurrentSessionTotalBytes = grandTotal
+                dlLastOverallDoneBytes = grandDone
+                val op = if (grandTotal > 0) (grandDone * 100 / grandTotal).toInt().coerceIn(0, 100) else 0
                 val fp = if (fileTotal > 0) (fileDone * 100 / fileTotal).toInt().coerceIn(0, 100) else 0
                 if (op == lastO && fp == lastF) return
                 lastO = op; lastF = fp
                 val elapsedSec = ((System.currentTimeMillis() - startedMs) / 1000.0).coerceAtLeast(0.5)
                 val speed = (overallDone / elapsedSec).toLong().coerceAtLeast(1L)
                 lastDlSpeedBytesPerSec = speed
-                val remBytes = (totalBytes - overallDone).coerceAtLeast(0L)
-                val eta = remBytes / speed
                 val key = dlActiveKey
                 dlLastOverallPct = op
+                val totalDoneNow = priorDoneCount + savedCount
+                dlCurrentSessionDoneCount = totalDoneNow
+                val totalFilesAll = (priorDoneCount + count).coerceAtLeast(dlSessionTotalCount)
                 main.post {
-                    if (key != null) {
+                    if (key != null && dlActiveKey == key && key !in dlCompletedKeys) {
                         dlProgressMap[key] = fp
                         adapter?.setDownloadProgress(key, fp)
                         queueAdapter?.updateProgress(key, fp)
                     }
-                    qTotalBar.progress = op
-                    qTotalLabel.text = getString(R.string.total_progress_pct, op)
-                    qTotalSpeed.text = "${fmtBytes(speed)}/s · ~${fmtEta(eta)}"
-                    qTotalBytes.text = "${fmtBytes(overallDone)} / ${fmtBytes(totalBytes)}"
-                    qTotalDone.text = "$savedCount done"
-
-                    galDlRibbonFiles.text = "$savedCount / $count files"
-                    galDlRibbonRem.text = "· ${fmtBytes(remBytes)} left"
-                    galDlRibbonPct.text = "$op%"
-                    val rw = galDlRibbon.width
-                    if (rw > 0) {
-                        galDlRibbonFill.layoutParams = galDlRibbonFill.layoutParams.apply {
-                            width = (rw * op) / 100
-                        }
-                    }
+                    renderTotalProgressHeader(grandDone, grandTotal, totalDoneNow, totalFilesAll, speed)
                 }
             }
 
             override fun onComplete(saved: Int, skipped: Int, failed: Int) {
-                val wasCancelled = cancelDownloadRequested || dev.konraditurbe.osmosis.net.DownloadBridge.cancelRequested.get()
-                val elapsedSec = ((System.currentTimeMillis() - startedMs) / 1000L).coerceAtLeast(1L)
-                main.post {
-                    val doneBytes = dlCompletedRows.sumOf { it.sizeBytes }.takeIf { it > 0L } ?: totalBytes
-                    adapter?.dequeuePaths(doneKeys.toList())
-                    adapter?.clearAllDownloadProgress()
-                    dlProgressMap.clear()
-                    dlActiveKey = null
-                    dlLastOverallPct = 0
-                    updateQueueAndSelectionUi()
-                    if (!wasCancelled && saved > 0 && !isFinishing && !isDestroyed) {
-                        showDownloadSummarySheet(saved, doneBytes, elapsedSec)
-                    } else {
-                        dlCompletedRows.clear()
-                        dlCompletedKeys.clear()
-                        updateQueueAndSelectionUi()
-                        toast(if (wasCancelled) "Download cancelled ($saved saved)" else getString(R.string.download_done, saved, skipped, failed))
-                    }
-                }
-                logLine(if (wasCancelled) "CANCELLED: $saved saved, $skipped skipped" else "DONE: $saved saved, $skipped skipped, $failed failed")
+                batchSaved = saved
+                batchSkipped = skipped
+                batchFailed = failed
+                batchTotalBytes = totalBytes
+                batchWasPaused = pauseDownloadRequested || dev.konraditurbe.osmosis.net.DownloadBridge.pauseRequested.get()
+                batchWasCancelled = cancelDownloadRequested || dev.konraditurbe.osmosis.net.DownloadBridge.cancelRequested.get()
+                logLine(when {
+                    batchWasCancelled -> "CANCELLED: $saved saved, $skipped skipped"
+                    batchWasPaused -> "PAUSED: $saved saved, $skipped skipped"
+                    else -> "DONE: $saved saved, $skipped skipped, $failed failed"
+                })
             }
         }
         downloadRunning = true
         updateKeepScreenOn()
         updateQueueAndSelectionUi()
+        dev.konraditurbe.osmosis.net.DownloadBridge.onExtraJobsDrained = { extras ->
+            for ((k, j) in extras) {
+                liveKeys.add(k)
+                liveJobs.add(j)
+            }
+        }
         dev.konraditurbe.osmosis.net.DownloadService.start(
             ctx = this,
             http = http,
@@ -3835,16 +4055,82 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             listener = listener,
             log = ::logLine,
             onFinished = {
-                val autoNext = dlPendingAutoStart && !cancelDownloadRequested && !dev.konraditurbe.osmosis.net.DownloadBridge.cancelRequested.get()
-                dlPendingAutoStart = false
-                main.post {
-                    downloadRunning = false
-                    cancelDownloadRequested = false
+                // Runs on main AFTER DownloadService has cleared workerRunning & DownloadBridge.running.
+                val elapsedSec = ((System.currentTimeMillis() - dlSessionStartedMs) / 1000L).coerceAtLeast(1L)
+                val wasPaused = batchWasPaused
+                val wasCancelled = batchWasCancelled
+                val totalSaved = maxOf(dlCompletedRows.size, priorDoneCount + batchSaved, dlSessionSavedCount + batchSaved)
+                dlSessionSavedCount = totalSaved
+                val doneBytes = dlCompletedRows.sumOf { it.sizeBytes }
+
+                downloadRunning = false
+                cancelDownloadRequested = false
+                pauseDownloadRequested = false
+
+                if (wasPaused && !wasCancelled) {
+                    adapter?.dequeuePaths(doneKeys.toList())
+                    downloadPaused = true
+                    qTotalLabel.text = "Paused · $dlLastOverallPct%"
+                    qTotalSpeed.text = "Paused"
                     updateKeepScreenOn()
                     updateQueueAndSelectionUi()
-                    if (autoNext && (adapter?.selectedCount() ?: 0) > 0 && wifiUp) {
+                    adapter?.notifyDataSetChanged()
+                } else if (wasCancelled) {
+                    dlPendingAutoStart = false
+                    dev.konraditurbe.osmosis.net.DownloadBridge.hasMoreQueued.set(false)
+                    downloadPaused = false
+                    dlSessionOrder.clear()
+                    adapter?.clearQueue()
+                    adapter?.clearAllDownloadProgress()
+                    dlProgressMap.clear()
+                    dlActiveKey = null
+                    dlLastOverallPct = 0
+                    updateKeepScreenOn()
+                    updateQueueAndSelectionUi()
+                    adapter?.notifyDataSetChanged()
+                    if (!isFinishing && !isDestroyed) {
+                        showDownloadSummarySheet(
+                            totalSaved,
+                            doneBytes,
+                            elapsedSec,
+                            cancelled = true,
+                            totalQueued = dlSessionTotalCount.coerceAtLeast(totalSaved),
+                        )
+                    }
+                } else {
+                    downloadPaused = false
+                    adapter?.dequeuePaths(doneKeys.toList())
+                    val hasNextKeys = adapter?.selectedKeys()?.any { it !in batchFailedKeys } == true
+                    val autoNext = dlPendingAutoStart && hasNextKeys
+                    dlPendingAutoStart = false
+                    dev.konraditurbe.osmosis.net.DownloadBridge.hasMoreQueued.set(false)
+
+                    if (autoNext && wifiUp) {
+                        dlActiveKey = null
                         onDownloadClicked()
+                    } else if (autoNext && !wifiUp) {
+                        resumeDownloadOnRejoin = true
+                        dlActiveKey = null
+                        updateKeepScreenOn()
+                        updateQueueAndSelectionUi()
+                        maybeResumeAfterRejoin()
                     } else {
+                        adapter?.clearAllDownloadProgress()
+                        dlProgressMap.clear()
+                        dlActiveKey = null
+                        dlLastOverallPct = 0
+                        updateKeepScreenOn()
+                        updateQueueAndSelectionUi()
+                        adapter?.notifyDataSetChanged()
+                        if (totalSaved > 0 && !isFinishing && !isDestroyed) {
+                            showDownloadSummarySheet(totalSaved, if (doneBytes > 0L) doneBytes else batchTotalBytes, elapsedSec)
+                        } else {
+                            dlCompletedRows.clear()
+                            dlCompletedKeys.clear()
+                            dlSessionOrder.clear()
+                            updateQueueAndSelectionUi()
+                            toast(getString(R.string.download_done, batchSaved, batchSkipped, batchFailed))
+                        }
                         maybeResumeAfterRejoin()
                     }
                 }
@@ -3852,10 +4138,50 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         )
     }
 
-    private fun showDownloadSummarySheet(savedCount: Int, totalBytes: Long, elapsedSec: Long) {
-        DownloadSummarySheet.show(this, savedCount, totalBytes, elapsedSec) {
+    private fun renderTotalProgressHeader(
+        grandDone: Long,
+        grandTotal: Long,
+        doneFiles: Int,
+        totalFiles: Int,
+        speedBytesPerSec: Long = lastDlSpeedBytesPerSec,
+    ) {
+        val safeDone = grandDone.coerceAtLeast(0L)
+        val safeTotal = grandTotal.coerceAtLeast(safeDone)
+        val op = if (safeTotal > 0L) (safeDone * 100 / safeTotal).toInt().coerceIn(0, 100) else 0
+        dlLastOverallPct = op
+        val remBytes = (safeTotal - safeDone).coerceAtLeast(0L)
+        qTotalBar.progress = op
+        qTotalLabel.text = getString(R.string.total_progress_pct, op)
+        if (speedBytesPerSec > 0L) {
+            val eta = remBytes / speedBytesPerSec
+            qTotalSpeed.text = "${fmtBytes(speedBytesPerSec)}/s · ~${fmtEta(eta)}"
+        }
+        qTotalBytes.text = "${fmtBytes(safeDone)} / ${fmtBytes(safeTotal)}"
+        qTotalDone.text = "$doneFiles done"
+        galDlRibbonFiles.text = "$doneFiles / ${totalFiles.coerceAtLeast(doneFiles)} files"
+        galDlRibbonRem.text = "· ${fmtBytes(remBytes)} left"
+        galDlRibbonPct.text = "$op%"
+        val rw = galDlRibbon.width
+        if (rw > 0) {
+            galDlRibbonFill.layoutParams = galDlRibbonFill.layoutParams.apply {
+                width = (rw * op) / 100
+            }
+        }
+    }
+
+    private fun showDownloadSummarySheet(
+        savedCount: Int,
+        totalBytes: Long,
+        elapsedSec: Long,
+        cancelled: Boolean = false,
+        totalQueued: Int = savedCount,
+    ) {
+        DownloadSummarySheet.show(this, savedCount, totalBytes, elapsedSec, cancelled, totalQueued) {
             dlCompletedRows.clear()
             dlCompletedKeys.clear()
+            dlSessionOrder.clear()
+            dlSessionTotalCount = 0
+            dlSessionSavedCount = 0
             updateQueueAndSelectionUi()
         }
     }

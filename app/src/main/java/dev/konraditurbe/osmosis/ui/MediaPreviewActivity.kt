@@ -974,7 +974,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         }
     }
 
-    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+    private fun toast(m: String) = UiFeedback.show(this, m)
 
     /** Clean top bar: title = Clip 0001; single-line subtitle = date · resolution · size (no 1/N counter). */
     private fun renderTop() {

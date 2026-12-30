@@ -765,6 +765,22 @@ class MediaGridAdapter(
         }
     }
 
+    /** Refresh the camera file list in-place while preserving viewMode, sort, filters, queue, badges, and scroll position. */
+    fun replaceFiles(fresh: List<CameraFile>) {
+        val validPaths = fresh.mapTo(HashSet()) { it.path }
+        all.clear()
+        all.addAll(fresh)
+        multiSelected.retainAll(validPaths)
+        downloadedPaths.retainAll(validPaths)
+        selected.keys.retainAll(validPaths)
+        selectedMember.keys.retainAll(validPaths)
+        dlProgress.keys.retainAll(validPaths)
+        setRows(buildRows())
+        refreshDownloadedCache(all.toList())
+        onQueueChanged?.invoke()
+        onSelectionChanged?.invoke()
+    }
+
     /** Remove deleted files in-place while preserving viewMode, sort, filters, and active download rings. */
     fun removePaths(paths: Set<String>) {
         if (paths.isEmpty()) return

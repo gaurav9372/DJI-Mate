@@ -472,21 +472,6 @@
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/btnQueueCancel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_btn_danger_soft"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="5dp"
-                    android:text="× Cancel"
-                    android:textColor="@color/osmo_danger"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
                     android:id="@+id/btnQueueClear"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -672,6 +657,7 @@
                     android:padding="14dp">
 
                     <LinearLayout
+                        android:id="@+id/qFooterMetaRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="10dp"
@@ -710,6 +696,55 @@
                         app:iconGravity="textStart"
                         app:iconSize="16dp"
                         app:iconTint="@color/osmo_on_accent" />
+
+                    <LinearLayout
+                        android:id="@+id/qActiveActionsRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnQueuePause"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:text="Pause"
+                            android:textAllCaps="false"
+                            android:textColor="@color/osmo_ink"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@color/osmo_surface_dim"
+                            app:cornerRadius="6dp"
+                            app:icon="@drawable/ic_lucide_pause"
+                            app:iconGravity="textStart"
+                            app:iconSize="16dp"
+                            app:iconTint="@color/osmo_ink"
+                            app:strokeColor="@color/osmo_track"
+                            app:strokeWidth="1dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnQueueCancel"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="1"
+                            android:text="@string/cancel"
+                            android:textAllCaps="false"
+                            android:textColor="@color/osmo_danger"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#2A1516"
+                            app:cornerRadius="6dp"
+                            app:icon="@drawable/ic_lucide_x"
+                            app:iconGravity="textStart"
+                            app:iconSize="16dp"
+                            app:iconTint="@color/osmo_danger"
+                            app:strokeColor="@color/osmo_danger"
+                            app:strokeWidth="1dp" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

@@ -9,6 +9,15 @@ class HttpClient(
     private val ip: String = "192.168.2.1",
     private val log: (String) -> Unit = {},
 ) {
+    @Volatile private var activeConnection: HttpURLConnection? = null
+
+    /** Immediately disconnects any in-flight download connection so blocked reads unblock right away. */
+    fun cancelActiveDownload() {
+        val c = activeConnection ?: return
+        activeConnection = null
+        Thread { runCatching { c.disconnect() } }.start()
+    }
+
     /** Absolute URL for a camera path, e.g. for MediaExtractor/MediaPlayer data sources. */
     fun url(path: String): String = "http://$ip$path"
 
@@ -93,6 +102,8 @@ class HttpClient(
         RANGE_IGNORED,
         /** No usable response at all (bad status, connect failure). Nothing was written. */
         FAILED,
+        /** Caller requested cancellation before the transfer completed. */
+        CANCELLED,
     }
 
     /**
@@ -103,10 +114,19 @@ class HttpClient(
      * be reused, and Android's connection pool will otherwise hand the same dead socket to the very next
      * request — which then fails instantly with "unexpected end of stream" having moved no bytes.
      */
-    fun download(path: String, out: OutputStream, rangeStart: Long, onProgress: (Long) -> Unit): Fetch {
+    fun download(
+        path: String,
+        out: OutputStream,
+        rangeStart: Long,
+        shouldCancel: () -> Boolean = { false },
+        onProgress: (Long) -> Unit,
+    ): Fetch {
+        if (shouldCancel()) return Fetch.CANCELLED
         val c = open(path, "GET", rangeStart).apply { setRequestProperty("Connection", "close") }
+        activeConnection = c
         return try {
             val code = c.responseCode
+            if (shouldCancel()) return Fetch.CANCELLED
             if (code !in 200..299) {
                 log("download $path -> HTTP $code")
                 return Fetch.FAILED
@@ -122,21 +142,35 @@ class HttpClient(
             var total = rangeStart.coerceAtLeast(0)
             c.inputStream.use { ins ->
                 while (true) {
+                    if (shouldCancel()) {
+                        log("download $path cancelled at $total bytes")
+                        return Fetch.CANCELLED
+                    }
                     val n = ins.read(buf)
                     if (n < 0) break
+                    if (shouldCancel()) {
+                        log("download $path cancelled at $total bytes")
+                        return Fetch.CANCELLED
+                    }
                     out.write(buf, 0, n)
                     total += n
                     onProgress(total)
                 }
             }
+            if (shouldCancel()) return Fetch.CANCELLED
             out.flush()
             Fetch.DONE
         } catch (e: Exception) {
+            if (shouldCancel()) {
+                log("download $path cancelled (${e.javaClass.simpleName})")
+                return Fetch.CANCELLED
+            }
             runCatching { out.flush() }   // keep whatever arrived, so the resume starts from it
             log("download $path ERR ${e.javaClass.simpleName}: ${e.message}")
             Fetch.INTERRUPTED
         } finally {
-            c.disconnect()
+            if (activeConnection === c) activeConnection = null
+            runCatching { c.disconnect() }
         }
     }
 }

@@ -38,36 +38,71 @@ class MediaDownloader(
         /** One job finished. [done] is true when it's now on the device (saved OR already-present/skipped) —
          *  i.e. safe to drop from the queue; false only when it failed/paused and should be retried. */
         fun onFileDone(index: Int, done: Boolean)
+        /** Called when extra jobs are appended to an already-running queue. */
+        fun onQueueExpanded(newTotalFiles: Int, newTotalBytes: Long) {}
         fun onComplete(saved: Int, skipped: Int, failed: Int)
     }
 
-    private enum class Result { SAVED, SKIPPED, FAILED }
+    private enum class Result { SAVED, SKIPPED, FAILED, CANCELLED, PAUSED }
 
     private val prefs get() = context.getSharedPreferences("osmosis_dl", Context.MODE_PRIVATE)
 
-    fun run(jobs: List<Job>, p: Progress, shouldCancel: () -> Boolean = { false }) {
-        val sizes = jobs.map { estimateBytes(it) }
-        p.onStart(jobs.size, sizes.sum())
+    fun run(
+        jobs: List<Job>,
+        p: Progress,
+        shouldCancel: () -> Boolean = { false },
+        isPaused: () -> Boolean = { false },
+    ) = runLive(jobs, p, shouldCancel, isPaused) { emptyList() }
+
+    /**
+     * Runs [initialJobs] and drains any newly queued jobs from [pollExtraJobs] within the **same**
+     * worker loop so adding a second batch mid-transfer never restarts [DownloadService].
+     */
+    fun runLive(
+        initialJobs: List<Job>,
+        p: Progress,
+        shouldCancel: () -> Boolean = { false },
+        isPaused: () -> Boolean = { false },
+        pollExtraJobs: () -> List<Job> = { emptyList() },
+    ) {
+        val queue = ArrayList<Job>(initialJobs)
+        val sizes = ArrayList<Long>(initialJobs.map { estimateBytes(it) })
+        var totalBytes = sizes.sum()
+        p.onStart(queue.size, totalBytes)
         var overallBase = 0L
         var saved = 0; var skipped = 0; var failed = 0
-        for ((i, job) in jobs.withIndex()) {
+        var i = 0
+        while (true) {
             if (shouldCancel()) {
-                log("download cancelled before ${displayName(job)} (remaining items stay resumable)")
+                log(if (isPaused()) "download paused" else "download cancelled")
                 break
             }
+            val extras = pollExtraJobs()
+            if (extras.isNotEmpty()) {
+                val extraSizes = extras.map { estimateBytes(it) }
+                queue.addAll(extras)
+                sizes.addAll(extraSizes)
+                totalBytes += extraSizes.sum()
+                log("queue expanded by ${extras.size} item(s) (total=${queue.size}, bytes=$totalBytes)")
+                p.onQueueExpanded(queue.size, totalBytes)
+            }
+            if (i >= queue.size) break
+            val job = queue[i]
             val sz = sizes[i]
             p.onFileStart(i, displayName(job), sz)
             val tick = { done: Long -> p.onTick(done, overallBase + done) }
-            val r = if (job.trim != null) downloadTrimmed(job.file, job.trim, tick)
-            else downloadOne(job.file, sz, shouldCancel, tick)
+            val r = if (job.trim != null) downloadTrimmed(job.file, job.trim, shouldCancel, isPaused, tick)
+            else downloadOne(job.file, sz, shouldCancel, isPaused, tick)
             when (r) {
                 Result.SAVED -> saved++
                 Result.SKIPPED -> skipped++
                 Result.FAILED -> failed++
+                Result.CANCELLED, Result.PAUSED -> Unit
             }
-            p.onFileDone(i, r != Result.FAILED)
+            p.onFileDone(i, r == Result.SAVED || r == Result.SKIPPED)
+            if (r == Result.CANCELLED || r == Result.PAUSED || shouldCancel()) break
             overallBase += sz
-            if (shouldCancel()) break
+            i++
         }
         p.onComplete(saved, skipped, failed)
     }
@@ -90,7 +125,13 @@ class MediaDownloader(
 
     // ---- whole-file download (resumable) ------------------------------------
 
-    private fun downloadOne(f: CameraFile, remote: Long, shouldCancel: () -> Boolean, tick: (Long) -> Unit): Result {
+    private fun downloadOne(
+        f: CameraFile,
+        remote: Long,
+        shouldCancel: () -> Boolean,
+        isPaused: () -> Boolean,
+        tick: (Long) -> Unit,
+    ): Result {
         val resolver = context.contentResolver
         val key = "dl_" + f.path
 
@@ -146,9 +187,21 @@ class MediaDownloader(
 
             val fos = FileOutputStream(pfdN.fileDescriptor)
             fos.channel.position(offset)
-            val outcome = http.download(f.urlPath(), fos, offset) { total -> tick(total) }
+            val outcome = http.download(f.urlPath(), fos, offset, shouldCancel) { total -> tick(total) }
             runCatching { fos.flush(); fos.close() }
             var after = pfdN.statSize.coerceAtLeast(0L)
+
+            if (outcome == HttpClient.Fetch.CANCELLED) {
+                pfdN.close()
+                if (isPaused()) {
+                    log("paused ${f.name} at ${after / 1_000_000} MB (kept partial file for resume)")
+                    return Result.PAUSED
+                }
+                runCatching { resolver.delete(uri, null, null) }
+                prefs.edit().remove(key).apply()
+                log("cancelled ${f.name} at ${after / 1_000_000} MB (discarded partial file)")
+                return Result.CANCELLED
+            }
 
             if (outcome == HttpClient.Fetch.RANGE_IGNORED) {
                 // The body we'd have appended starts at byte 0. Truncate and start the file over rather
@@ -167,12 +220,18 @@ class MediaDownloader(
             }
 
             if (after > offset) barren = 0 else barren++
+            if (shouldCancel()) {
+                if (isPaused()) {
+                    log("paused ${f.name} at ${after / 1_000_000} MB (kept partial file for resume)")
+                    return Result.PAUSED
+                }
+                runCatching { resolver.delete(uri, null, null) }
+                prefs.edit().remove(key).apply()
+                log("cancelled ${f.name} at ${after / 1_000_000} MB (discarded partial file)")
+                return Result.CANCELLED
+            }
             if (barren >= MAX_BARREN || attempt >= MAX_RESUMES) {
                 log("paused ${f.name} at ${after / 1_000_000} MB (will resume on next Download)")
-                return Result.FAILED
-            }
-            if (shouldCancel()) {
-                log("cancelled ${f.name} at ${after / 1_000_000} MB (will resume on next Download)")
                 return Result.FAILED
             }
             attempt++
@@ -181,13 +240,36 @@ class MediaDownloader(
             // long read, whereas a refusal is it declining to start one. Both recover the same way.
             val what = if (outcome == HttpClient.Fetch.INTERRUPTED) "link dropped" else "camera refused"
             log("$what at ${after / 1_000_000} MB — resuming ${f.name} in $backoff ms (attempt ${attempt + 1})")
-            runCatching { Thread.sleep(backoff) }
+            var slept = 0L
+            while (slept < backoff) {
+                if (shouldCancel()) {
+                    if (isPaused()) {
+                        log("paused ${f.name} during retry backoff at ${after / 1_000_000} MB")
+                        return Result.PAUSED
+                    }
+                    synchronized(prefsLock) {
+                        runCatching { resolver.delete(uri, null, null) }
+                        prefs.edit().remove(key).apply()
+                    }
+                    log("cancelled ${f.name} during retry backoff (discarded partial file)")
+                    return Result.CANCELLED
+                }
+                val step = (backoff - slept).coerceAtMost(50L)
+                runCatching { Thread.sleep(step) }
+                slept += step
+            }
         }
     }
 
     // ---- trimmed download (MediaExtractor → MediaMuxer stream copy) ----------
 
-    private fun downloadTrimmed(f: CameraFile, trim: TrimRange, tick: (Long) -> Unit): Result {
+    private fun downloadTrimmed(
+        f: CameraFile,
+        trim: TrimRange,
+        shouldCancel: () -> Boolean = { false },
+        isPaused: () -> Boolean = { false },
+        tick: (Long) -> Unit,
+    ): Result {
         if (!trim.isValid) { log("bad trim range: ${f.name}"); return Result.FAILED }
         val resolver = context.contentResolver
         val name = trimmedName(f, trim)
@@ -223,6 +305,11 @@ class MediaDownloader(
             var firstPts = -1L
             var written = 0L
             while (true) {
+                if (shouldCancel()) {
+                    log(if (isPaused()) "trim paused: ${f.name} (will restart on resume)" else "trim cancelled: ${f.name} (discarded partial file)")
+                    runCatching { resolver.delete(uri, null, null) }
+                    return if (isPaused()) Result.PAUSED else Result.CANCELLED
+                }
                 val tIdx = extractor.sampleTrackIndex
                 if (tIdx < 0) break
                 val pts = extractor.sampleTime
@@ -379,6 +466,25 @@ class MediaDownloader(
             val images = queryFolder(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MEDIA_DIR)
             val downloads = queryFolder(MediaStore.Downloads.EXTERNAL_CONTENT_URI, DOWNLOAD_DIR)
             return Triple(videos, images, downloads)
+        }
+
+        /** Shared lock preventing background partial-file discard from racing with a fresh download. */
+        private val prefsLock = Any()
+
+        /** Deletes any saved partial MediaStore entries & resume keys when cancelling from a paused state. */
+        fun discardPartialFiles(context: Context, paths: Collection<String>) {
+            synchronized(prefsLock) {
+                val prefs = context.getSharedPreferences("osmosis_dl", Context.MODE_PRIVATE)
+                val resolver = context.contentResolver
+                val editor = prefs.edit()
+                for (path in paths) {
+                    val key = "dl_$path"
+                    val uriStr = prefs.getString(key, null) ?: continue
+                    runCatching { resolver.delete(Uri.parse(uriStr), null, null) }
+                    editor.remove(key)
+                }
+                editor.apply()
+            }
         }
 
         /** MIME for a saved copy, matching what the download wrote (see [collectionFor]). */

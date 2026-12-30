@@ -28,7 +28,7 @@ import okio.Buffer
  * request cancellation on RecyclerView scroll/recycle, and smooth crossfade transitions.
  */
 class ImageLoader(private val http: HttpClient, private val log: (String) -> Unit) {
-    @Volatile private var loggedFailure = false
+    private val loggedFailurePaths = java.util.Collections.synchronizedSet(HashSet<String>())
 
     fun load(thumbUrlPath: String, view: ImageView) {
         val ctx = view.context.applicationContext
@@ -41,8 +41,10 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
             .data(CameraThumbRequest(http, thumbUrlPath, ::logDecodeFailure))
             .memoryCacheKey(thumbUrlPath)
             .diskCacheKey(thumbUrlPath)
+            .placeholder(dev.konraditurbe.osmosis.R.color.osmo_surface_dim)
+            .error(dev.konraditurbe.osmosis.R.color.osmo_surface_dim)
             .bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
-            .crossfade(160)
+            .crossfade(120)
             .target(view)
             .build()
         ensureCoil(ctx).enqueue(req)
@@ -51,9 +53,8 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
     /** Coil automatically cancels requests when targets are recycled/detached; keep this safe no-op. */
     fun shutdown() = Unit
 
-    private fun logDecodeFailure(msg: String) {
-        if (!loggedFailure) {
-            loggedFailure = true
+    private fun logDecodeFailure(path: String, msg: String) {
+        if (loggedFailurePaths.size < 5 && loggedFailurePaths.add(path)) {
             log(msg)
         }
     }
@@ -61,7 +62,7 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
     private data class CameraThumbRequest(
         val http: HttpClient,
         val thumbUrlPath: String,
-        val onFailure: (String) -> Unit,
+        val onFailure: (String, String) -> Unit,
     )
 
     private class CameraThumbKeyer : Keyer<CameraThumbRequest> {
@@ -77,15 +78,22 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
         override suspend fun fetch(): FetchResult? {
             val path = data.thumbUrlPath
             // 1. Check Coil's disk cache first so re-scrolling or reopening skips the slow camera Wi-Fi.
-            diskCache?.openSnapshot(path)?.use { snapshot ->
-                val cached = snapshot.data.toFile().readBytes()
-                if (cached.isNotEmpty()) {
+            // Stream directly from the snapshot file instead of allocating a full ByteArray in heap.
+            diskCache?.openSnapshot(path)?.let { snapshot ->
+                val size = runCatching { snapshot.data.toFile().length() }.getOrDefault(0L)
+                if (size > 0L) {
                     return SourceResult(
-                        source = ImageSource(Buffer().write(cached), options.context),
+                        source = ImageSource(
+                            file = snapshot.data,
+                            fileSystem = diskCache.fileSystem,
+                            diskCacheKey = path,
+                            closeable = snapshot,
+                        ),
                         mimeType = "image/jpeg",
                         dataSource = DataSource.DISK,
                     )
                 }
+                snapshot.close()
             }
 
             // 2. Skip network thumbnail fetches while a foreground download batch owns the AP.
@@ -113,17 +121,17 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
                 )
             if (!looksLikeImage) {
                 val head = bytes.take(16).joinToString("") { "%02x".format(it) }
-                data.onFailure("thumb: ${bytes.size}B did not decode; head=$head (path=$path)")
-            } else {
-                // 3. Persist valid thumbnails to Coil's disk cache.
-                runCatching {
-                    diskCache?.openEditor(path)?.let { editor ->
-                        try {
-                            editor.data.toFile().writeBytes(bytes)
-                            editor.commit()
-                        } catch (_: Throwable) {
-                            editor.abort()
-                        }
+                data.onFailure(path, "thumb: ${bytes.size}B did not decode; head=$head (path=$path)")
+                return null
+            }
+            // Persist valid thumbnails to Coil's disk cache.
+            runCatching {
+                diskCache?.openEditor(path)?.let { editor ->
+                    try {
+                        editor.data.toFile().writeBytes(bytes)
+                        editor.commit()
+                    } catch (_: Throwable) {
+                        editor.abort()
                     }
                 }
             }
@@ -148,14 +156,14 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
     companion object {
         @Volatile private var coilInstance: CoilImageLoader? = null
 
-        /** Release in-memory thumbnails under OS memory pressure without touching disk cache. */
+        /** Release in-memory thumbnails only under genuine critical memory pressure. */
         fun trimMemory(level: Int) {
             val coil = coilInstance ?: return
-            when {
-                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
-                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
-                    coil.memoryCache?.clear()
-                }
+            @Suppress("DEPRECATION")
+            val critical = level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+            if (critical) {
+                coil.memoryCache?.clear()
             }
         }
 

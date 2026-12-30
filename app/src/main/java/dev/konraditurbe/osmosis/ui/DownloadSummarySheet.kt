@@ -23,6 +23,8 @@ object DownloadSummarySheet {
         savedCount: Int,
         totalBytes: Long,
         elapsedSec: Long,
+        cancelled: Boolean = false,
+        totalQueued: Int = savedCount,
         onDismissed: () -> Unit,
     ) {
         val dlg = BottomSheetDialog(activity)
@@ -38,14 +40,22 @@ object DownloadSummarySheet {
             layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
-            background = ContextCompat.getDrawable(activity, R.drawable.bg_badge_saved)
-            setImageResource(R.drawable.ic_check)
-            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.white))
+            if (cancelled) {
+                background = ContextCompat.getDrawable(activity, R.drawable.bg_chip_muted)
+                setImageResource(R.drawable.ic_lucide_x)
+                imageTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(activity, if (savedCount > 0) R.color.osmo_accent else R.color.osmo_danger)
+                )
+            } else {
+                background = ContextCompat.getDrawable(activity, R.drawable.bg_badge_saved)
+                setImageResource(R.drawable.ic_check)
+                imageTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.white))
+            }
             setPadding(px(12), px(12), px(12), px(12))
         }
         box.addView(badge)
         box.addView(TextView(activity).apply {
-            text = "All files downloaded"
+            text = if (cancelled) "Download cancelled" else "All files downloaded"
             gravity = Gravity.CENTER
             setTextColor(ContextCompat.getColor(activity, R.color.osmo_ink))
             textSize = 19f
@@ -53,7 +63,12 @@ object DownloadSummarySheet {
             setPadding(0, px(14), 0, px(4))
         })
         box.addView(TextView(activity).apply {
-            text = "Saved to DCIM/TesserSync on your phone."
+            text = if (cancelled) {
+                if (savedCount > 0) "$savedCount of $totalQueued files saved to DCIM/TesserSync."
+                else "No files were transferred."
+            } else {
+                "Saved to DCIM/TesserSync on your phone."
+            }
             gravity = Gravity.CENTER
             setTextColor(ContextCompat.getColor(activity, R.color.osmo_muted))
             textSize = 13f
@@ -93,6 +108,9 @@ object DownloadSummarySheet {
             }
         }
         addRow("Files downloaded", savedCount.toString())
+        if (cancelled) {
+            addRow("Not transferred", (totalQueued - savedCount).coerceAtLeast(0).toString())
+        }
         addRow("Total size", FormatUtils.fmtBytes(activity, totalBytes))
         addRow("Time taken", FormatUtils.fmtEta(elapsedSec), last = true)
         box.addView(card)

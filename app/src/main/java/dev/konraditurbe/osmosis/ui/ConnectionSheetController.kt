@@ -22,7 +22,7 @@ class ConnectionSheetController(
         if (sheet != null) {
             android.widget.Toast.makeText(
                 activity,
-                "Connection timed out — make sure camera is powered on nearby",
+                "Connection timed out. Make sure the camera is on and nearby.",
                 android.widget.Toast.LENGTH_LONG
             ).show()
             sheet?.cancel()

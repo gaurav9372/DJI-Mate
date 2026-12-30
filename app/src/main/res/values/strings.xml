@@ -16,14 +16,14 @@
     <string name="setup_title">Before we scan</string>
     <string name="setup_subtitle">Enable radios and permissions so TesserSync can discover your DJI camera and transfer media locally.</string>
     <string name="setup_progress_count">%1$d of 3 ready</string>
-    <string name="setup_progress_done">All set — ready to find cameras</string>
+    <string name="setup_progress_done">All set. Ready to scan.</string>
     <string name="setup_continue">Continue</string>
     <string name="setup_bt_title">Bluetooth</string>
     <string name="setup_bt_off">Opens system toggle on Android 10+</string>
-    <string name="setup_bt_on">Enabled — ready to pair</string>
+    <string name="setup_bt_on">On and ready to pair</string>
     <string name="setup_wifi_title">Wi-Fi</string>
     <string name="setup_wifi_off">Needed to browse &amp; download full-res files</string>
-    <string name="setup_wifi_on">Enabled — ready for transfer</string>
+    <string name="setup_wifi_on">On and ready for transfers</string>
     <string name="setup_perms_title">Nearby devices</string>
     <string name="setup_perms_off">Permission for BT scan &amp; Wi-Fi</string>
     <string name="setup_perms_on">Permission granted</string>
@@ -35,7 +35,7 @@
     <string name="setup_vpn_active_title">VPN active</string>
     <string name="setup_vpn_active_desc">Pause it so 192.168.2.1 isn\'t blocked</string>
     <string name="setup_vpn_off_title">VPN</string>
-    <string name="setup_vpn_off_desc">Off — local Wi-Fi won\'t be blocked</string>
+    <string name="setup_vpn_off_desc">Off (local Wi-Fi is clear)</string>
 
     <!-- Choose Device (Screen 1) -->
     <string name="choose_device">Choose Device</string>
@@ -45,7 +45,7 @@
     <string name="section_prev_connected">Previously Connected</string>
     <string name="diagnostic_logs">Diagnostic logs</string>
     <string name="about_app">About TesserSync</string>
-    <string name="about_body">A fast, lightweight companion app for your DJI Osmo camera. Browse, preview, trim, and download photos and videos directly over local Wi-Fi, sync phone GPS data, or stream live to RTMP — no cloud account required.</string>
+    <string name="about_body">A simple Android app for DJI cameras. Browse, preview, trim, and download clips over local Wi-Fi, sync phone GPS, or stream over RTMP with no account needed.</string>
     <string name="about_version_label">Version</string>
     <string name="about_network_label">Network</string>
     <string name="about_network_value">Local AP only (192.168.2.1)</string>
@@ -72,26 +72,26 @@
     <string name="save_logs">Save logs</string>
     <string name="rescan">Rescan</string>
     <string name="scanning">Scanning…</string>
-    <string name="no_cameras_hint">No cameras yet — turn one on and tap Rescan.</string>
+    <string name="no_cameras_hint">No cameras found. Turn one on and tap Rescan.</string>
     <string name="cameras_in_range">%1$d/%2$d saved in range · %3$d new</string>
     <string name="new_tag">NEW</string>
     <string name="no_bluetooth">This device has no Bluetooth.</string>
-    <string name="camera_not_in_range">%1$s isn\'t in range — turn it on, then Rescan</string>
+    <string name="camera_not_in_range">%1$s isn\'t in range. Power it on and tap Rescan.</string>
 
     <!-- Bluetooth off dialog -->
     <string name="bluetooth_off_title">Bluetooth is off</string>
-    <string name="bluetooth_off_message">Osmosis finds and pairs with your camera over Bluetooth. Turn it on to scan for cameras.</string>
+    <string name="bluetooth_off_message">TesserSync finds and pairs with your camera over Bluetooth. Turn it on to scan for cameras.</string>
     <string name="turn_on">Turn on</string>
 
     <!-- Unrecognized model dialog -->
     <string name="unrecognized_model_title">Unrecognized model</string>
-    <string name="unrecognized_model_message">Osmosis doesn\'t recognize %1$s. It will try the generic DJI Osmo camera settings, which may not connect or list any media. Drones other than the Mavic 3 aren\'t supported.\n\nIf it doesn\'t work, tap Save logs and open an issue on GitHub so this model can be added.</string>
+    <string name="unrecognized_model_message">TesserSync doesn\'t recognize %1$s. It will try generic DJI Osmo settings, which may not connect or list media. Drones other than the Mavic 3 aren\'t supported.\n\nIf it doesn\'t work, save the logs and open an issue on GitHub so this model can be added.</string>
     <string name="connect_anyway">Connect anyway</string>
 
     <!-- Pairing approval dialog -->
     <string name="pairing_approval_title">Confirm pairing on %1$s</string>
     <string name="pairing_approval_message">Approve the pairing on the camera\'s screen.</string>
-    <string name="drone_approval_message">The drone\'s lights should be flashing / chasing around now — that means it got the request.\n\nPress and hold its power button for 2–3 seconds to confirm the connection.</string>
+    <string name="drone_approval_message">The drone\'s lights should be flashing now, which means it got the request.\n\nHold its power button for 2 to 3 seconds to confirm.</string>
 
     <!-- Camera row swipe menu: Delete's confirmation -->
     <string name="delete_camera_title">Delete %1$s?</string>
@@ -104,13 +104,13 @@
 
     <!-- Wi-Fi off dialog -->
     <string name="wifi_off_title">Wi-Fi is off</string>
-    <string name="wifi_off_message">Osmosis joins the camera\'s own Wi-Fi network to browse and download media. Turn Wi-Fi on, then continue.</string>
+    <string name="wifi_off_message">TesserSync joins the camera\'s Wi-Fi network to browse and download media. Turn Wi-Fi on, then continue.</string>
     <string name="turn_on_wifi">Turn on Wi-Fi</string>
 
     <!-- Wi-Fi join failed dialog -->
     <string name="couldnt_join_wifi">Couldn\'t join %1$s</string>
-    <string name="wifi_join_failed_message">The camera Wi-Fi join failed. This usually means the saved password is out of date — e.g. after a camera factory reset. Re-enter it and try again?</string>
-    <string name="wifi_join_failed_wpa_message">This phone couldn\'t join %1$s over either WPA3 or WPA2 — likely a Wi-Fi compatibility limit on the phone, not the password. You can still re-enter the password to rule it out.</string>
+    <string name="wifi_join_failed_message">Couldn\'t join the camera\'s Wi-Fi. The saved password may be outdated (for example, after a factory reset). Re-enter it and try again?</string>
+    <string name="wifi_join_failed_wpa_message">This phone couldn\'t join %1$s over WPA3 or WPA2. That usually points to a Wi-Fi limit on the phone, not a wrong password. You can still re-enter the password to double-check.</string>
     <string name="reenter_password">Re-enter password</string>
     <string name="back_to_cameras">Back to cameras</string>
 
@@ -118,8 +118,8 @@
     <string name="the_camera">the camera</string>
     <string name="gps_sync_active_banner">GPS sync active with %1$s\nMedia browsing is disabled while GPS is streaming. Tap this banner to stop.</string>
     <string name="gps_sync_connecting_banner">GPS sync connecting to %1$s… approve on the camera if it prompts. Tap this banner to cancel.</string>
-    <string name="gps_sync_starting">GPS sync starting for %1$s — approve on the camera if it prompts</string>
-    <string name="gps_active_select_blocked">GPS sync is active — tap the banner to stop it before selecting a camera.</string>
+    <string name="gps_sync_starting">Starting GPS sync for %1$s. Approve on the camera if it asks.</string>
+    <string name="gps_active_select_blocked">GPS sync is running. Tap the banner to stop it before switching cameras.</string>
     <string name="gps_stop_before_browse">Stop GPS sync (tap the banner) before browsing media.</string>
     <string name="gps_sync">GPS Sync</string>
 
@@ -170,7 +170,7 @@
     <string name="gallery_no_match_desc">Try clearing active filters to view all clips on your camera.</string>
     <string name="clear_filters">Clear filters</string>
     <string name="downloading_in_bg">Downloading %1$d clip(s) in background</string>
-    <string name="logs_off_desc">Off — tap to save logs</string>
+    <string name="logs_off_desc">Off. Tap Start to record.</string>
     <string name="logs_on_desc">Recording session logs</string>
     <string name="tools_gps_desc">Switches off Wi-Fi browse &amp; streams phone GPS</string>
     <string name="tools_rtmp_desc">Stream %1$s live to RTMP</string>
@@ -186,7 +186,7 @@
     <string name="rtmp_start">Stream to RTMP</string>
     <!-- The camera row's swipe-menu tile: one short word, it has to fit a 72dp tile. -->
     <string name="rtmp_tile">Stream</string>
-    <string name="rtmp_title">%1$s — RTMP livestream</string>
+    <string name="rtmp_title">%1$s RTMP livestream</string>
     <string name="rtmp_url_hint">rtmp://server/app/stream-key</string>
     <string name="rtmp_ssid_hint">Wi-Fi network name</string>
     <string name="rtmp_psk_hint">Wi-Fi password</string>
@@ -203,7 +203,7 @@
     <string name="rtmp_connecting_banner">Livestream starting on %1$s: %2$s\nTap this banner to cancel.</string>
     <string name="rtmp_live_banner">Live from %1$s to %2$s\nMedia browsing is disabled while streaming. Tap this banner to stop.</string>
     <string name="rtmp_battery">Camera battery %1$d%%</string>
-    <string name="rtmp_stop_first">A livestream is running — tap the banner to stop it before selecting a camera.</string>
+    <string name="rtmp_stop_first">A livestream is running. Tap the banner to stop it before switching cameras.</string>
     <string name="rtmp_stop_for_gps_title">Stop the livestream?</string>
     <string name="rtmp_stop_for_gps_message">GPS sync needs the camera\'s Bluetooth link, which the livestream is using. Starting GPS sync ends the stream.</string>
     <string name="live_tag">LIVE</string>
@@ -217,7 +217,7 @@
     <string name="no_media_found">%1$s has no media on it</string>
     <string name="camera_unreachable">Couldn\'t reach %1$s over Wi-Fi</string>
     <string name="camera_network_blocked_title">Android blocked the camera connection</string>
-    <string name="camera_network_blocked_message">The phone joined %1$s, but Android wouldn\'t let Osmosis send anything over that network, so the camera never answered.\n\nThis is usually caused by a VPN, ad blocker, DNS filter or firewall app. Turn it off, then connect again.</string>
+    <string name="camera_network_blocked_message">Your phone joined %1$s, but Android blocked TesserSync from sending traffic over that network, so the camera never answered.\n\nA VPN, ad blocker, DNS filter, or firewall usually causes this. Turn it off and try again.</string>
     <string name="camera_not_activated_title">%1$s is a brand new camera, not activated</string>
     <string name="camera_not_activated_message">Activate it once in DJI Mimo. Unfortunately this step is mandatory, then you can delete Mimo.</string>
 
@@ -247,7 +247,7 @@
     <string name="favoriting">Favoriting %1$s…</string>
     <string name="unfavoriting">Unfavoriting %1$s…</string>
     <string name="favorite_failed">Favorite failed</string>
-    <string name="favorite_no_handle">Can\'t favorite %1$s — no handle</string>
+    <string name="favorite_no_handle">Can\'t favorite %1$s (no handle)</string>
     <string name="delete_from_camera_title">Delete from camera?</string>
     <string name="delete_from_camera_message">%1$s\nhandle %2$s\n\nThis permanently deletes the file on the camera\'s card. It cannot be undone.</string>
     <string name="deleting">Deleting %1$s…</string>
@@ -260,13 +260,13 @@
     <string name="bulk_delete_skipping">%1$d of the selected files have no delete handle and will be left alone.</string>
     <string name="bulk_deleting">Deleting %1$d files…</string>
     <string name="bulk_deleted">Deleted %1$d files</string>
-    <string name="bulk_delete_none">None of the selected files can be deleted — the camera gave no handle for them.</string>
+    <string name="bulk_delete_none">None of the selected files can be deleted. The camera didn\'t send a handle for them.</string>
     <string name="delete_failed">Delete failed (0x%1$04x)</string>
 
     <!-- Download progress -->
-    <string name="overall_progress_bytes">Overall: 0/%1$d — %2$s</string>
+    <string name="overall_progress_bytes">Overall: 0/%1$d (%2$s)</string>
     <string name="overall_progress_files">Overall: %1$d/%2$d files</string>
-    <string name="file_progress">%1$d%% — %2$s/%3$s</string>
+    <string name="file_progress">%1$d%% (%2$s/%3$s)</string>
     <string name="download_done">Done: %1$d saved, %2$d skipped, %3$d failed</string>
     <string name="fmt_bytes_gb">%.1f GB</string>
     <string name="fmt_bytes_mb">%.0f MB</string>
@@ -277,10 +277,10 @@
     <string name="share_logs_title">Diagnostic logs saved</string>
     <string name="share_logs_chooser">Share logs</string>
     <string name="share_logs_failed">Couldn\'t share logs: %1$s</string>
-    <string name="logs_email_subject">TesserSync logs — %1$s</string>
+    <string name="logs_email_subject">TesserSync logs: %1$s</string>
 
     <!-- Home, Find My Device Sheet & Settings -->
-    <string name="home_subtitle">Your fast, lightweight companion for DJI cameras.</string>
+    <string name="home_subtitle">Local Wi-Fi transfers for DJI cameras.</string>
     <string name="home_find_device">Find My Device</string>
     <string name="quick_setup_title">Quick Setup</string>
     <string name="quick_setup_sub">Enable these so TesserSync can discover your camera.</string>
@@ -339,14 +339,14 @@
     <string name="list_view_desc">Compact rows with file info</string>
     <string name="about_req_line">Android 10+ · Bluetooth LE · Local Wi-Fi (192.168.2.1)</string>
     <string name="about_why_title">Why TesserSync?</string>
-    <string name="about_why_body">TesserSync is built to give DJI camera owners a better UI and experience, faster local Wi-Fi transfer speeds, and a smaller, clutter-free app — with no cloud account required.</string>
+    <string name="about_why_body">I built TesserSync as a simpler, faster way to pull footage off DJI cameras. It stays small, skips the clutter, and works completely offline with no account.</string>
     <string name="section_source_credits">Source &amp; Credits</string>
     <string name="tessersync_github">TesserSync on GitHub</string>
     <string name="forked_from_osmosis">Forked from osmosis</string>
     <string name="contributors_and_credits">Contributors &amp; Credits</string>
     <string name="contributors_sub">People &amp; projects behind it</string>
     <string name="special_thanks_title">Special Thanks</string>
-    <string name="special_thanks_body">Huge thanks to KonradIT and all contributors of the original osmosis project for their incredible open-source work that made TesserSync possible.</string>
+    <string name="special_thanks_body">Big thanks to KonradIT and everyone who contributed to osmosis. This app is a fork of their open-source work.</string>
     <string name="privacy_policy">Privacy Policy</string>
     <string name="opens_online_policy">Opens online policy page</string>
     <string name="terms_disclaimer">Terms &amp; Disclaimer</string>

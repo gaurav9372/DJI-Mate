@@ -306,9 +306,10 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun addInfoCard(title: String?, body: String, bottomMarginDp: Int = 12) {
+    private fun addInfoCard(title: String?, body: String, bottomMarginDp: Int = 12, centered: Boolean = false) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            if (centered) gravity = Gravity.CENTER_HORIZONTAL
             setBackgroundResource(R.drawable.bg_card_neutral)
             setPadding(dp(14), dp(14), dp(14), dp(14))
             layoutParams = LinearLayout.LayoutParams(
@@ -322,6 +323,7 @@ class SettingsActivity : AppCompatActivity() {
                 setTextColor(ContextCompat.getColor(context, R.color.osmo_ink))
                 textSize = 13.5f
                 setTypeface(typeface, Typeface.BOLD)
+                if (centered) gravity = Gravity.CENTER_HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -332,6 +334,7 @@ class SettingsActivity : AppCompatActivity() {
             text = body
             setTextColor(ContextCompat.getColor(context, R.color.osmo_muted))
             textSize = 12.5f
+            if (centered) gravity = Gravity.CENTER_HORIZONTAL
             setLineSpacing(dp(3).toFloat(), 1f)
         })
         content.addView(card)
@@ -355,12 +358,11 @@ class SettingsActivity : AppCompatActivity() {
                     if (saved != null && saved.exists() && saved.length() > 0) {
                         shareLogFile(saved)
                     } else {
-                        Toast.makeText(this@SettingsActivity, getString(R.string.logs_saved), Toast.LENGTH_SHORT).show()
+                        UiFeedback.show(this@SettingsActivity, getString(R.string.logs_saved))
                     }
                 } else {
                     logPrefs.edit().putBoolean("save_logs", true).apply()
                     FileLog.start(this@SettingsActivity)
-                    Toast.makeText(this@SettingsActivity, getString(R.string.logs_started), Toast.LENGTH_SHORT).show()
                 }
                 render(Page.MAIN)
             }
@@ -581,7 +583,7 @@ class SettingsActivity : AppCompatActivity() {
                     deleteDirContents(cacheDir)
                     runOnUiThread {
                         cacheSizeView.text = formatBytesShort(0L)
-                        Toast.makeText(this@SettingsActivity, getString(R.string.thumb_cache_cleared), Toast.LENGTH_SHORT).show()
+                        UiFeedback.show(this@SettingsActivity, getString(R.string.thumb_cache_cleared))
                     }
                 }.start()
             }
@@ -657,7 +659,6 @@ class SettingsActivity : AppCompatActivity() {
                     }
                     d.dismiss()
                     render(Page.GENERAL)
-                    Toast.makeText(this@SettingsActivity, "Default sort: $label", Toast.LENGTH_SHORT).show()
                 }
             }
             row.addView(TextView(this).apply {
@@ -738,13 +739,11 @@ class SettingsActivity : AppCompatActivity() {
             prefs.edit().putString(KEY_DEFAULT_VIEW, "grid").apply()
             d.dismiss()
             render(Page.GENERAL)
-            Toast.makeText(this, "Default view set to Grid", Toast.LENGTH_SHORT).show()
         }
         v.findViewById<View>(R.id.optList).setOnClickListener {
             prefs.edit().putString(KEY_DEFAULT_VIEW, "list").apply()
             d.dismiss()
             render(Page.GENERAL)
-            Toast.makeText(this, "Default view set to List", Toast.LENGTH_SHORT).show()
         }
         d.show()
     }
@@ -776,6 +775,11 @@ class SettingsActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.osmo_ink))
             textSize = 20f
             setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         })
         hero.addView(TextView(this).apply {
             text = getString(R.string.version_label, versionName)
@@ -803,7 +807,8 @@ class SettingsActivity : AppCompatActivity() {
         addInfoCard(
             getString(R.string.about_why_title),
             getString(R.string.about_why_body),
-            bottomMarginDp = 4
+            bottomMarginDp = 4,
+            centered = true
         )
 
         addSectionLabel(getString(R.string.section_source_credits), topMarginDp = 14)
@@ -1007,12 +1012,12 @@ class SettingsActivity : AppCompatActivity() {
         )
         addInfoCard(
             "UI & Media Libraries",
-            "• AndroidX & Material Components — Apache License 2.0\n" +
-                "• Kotlin Coroutines — Apache License 2.0\n" +
-                "• OkHttp — Apache License 2.0\n" +
-                "• Coil — Apache License 2.0\n" +
-                "• Media3 / ExoPlayer — Apache License 2.0\n" +
-                "• Lucide Icons — ISC License"
+            "• AndroidX & Material Components (Apache 2.0)\n" +
+                "• Kotlin Coroutines (Apache 2.0)\n" +
+                "• OkHttp (Apache 2.0)\n" +
+                "• Coil (Apache 2.0)\n" +
+                "• Media3 / ExoPlayer (Apache 2.0)\n" +
+                "• Lucide Icons (ISC License)"
         )
     }
 
@@ -1038,7 +1043,7 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }.onFailure { t ->
                 runOnUiThread {
-                    Toast.makeText(this, getString(R.string.share_logs_failed, t.message ?: "error"), Toast.LENGTH_LONG).show()
+                    UiFeedback.show(this, getString(R.string.share_logs_failed, t.message ?: "error"), longDuration = true)
                 }
             }
         }.start()
@@ -1048,7 +1053,7 @@ class SettingsActivity : AppCompatActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: Exception) {
-            Toast.makeText(this, "Could not open link", Toast.LENGTH_SHORT).show()
+            UiFeedback.show(this, "Could not open link")
         }
     }
 

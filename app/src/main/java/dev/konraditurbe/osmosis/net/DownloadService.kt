@@ -29,13 +29,37 @@ object DownloadBridge {
     @Volatile var jobs: List<MediaDownloader.Job> = emptyList()
     @Volatile var listener: MediaDownloader.Progress? = null
     @Volatile var onFinished: (() -> Unit)? = null
+    @Volatile var onExtraJobsDrained: ((List<Pair<String, MediaDownloader.Job>>) -> Unit)? = null
     @Volatile var log: (String) -> Unit = { FileLog.write(it) }
     val cancelRequested = AtomicBoolean(false)
+    val pauseRequested = AtomicBoolean(false)
+    val hasMoreQueued = AtomicBoolean(false)
     @Volatile var running: Boolean = false
+
+    private val extraLock = Any()
+    private val extraQueue = ArrayList<Pair<String, MediaDownloader.Job>>()
+
+    /** Appends new items to an actively running download session. Returns false if no session is active. */
+    fun enqueue(items: List<Pair<String, MediaDownloader.Job>>): Boolean {
+        if (items.isEmpty()) return false
+        synchronized(extraLock) {
+            if (!running) return false
+            extraQueue.addAll(items)
+            return true
+        }
+    }
+
+    fun drainExtraJobs(): List<Pair<String, MediaDownloader.Job>> = synchronized(extraLock) {
+        if (extraQueue.isEmpty()) emptyList()
+        else extraQueue.toList().also { extraQueue.clear() }
+    }
+
+    fun clearExtraJobs() = synchronized(extraLock) { extraQueue.clear() }
 
     fun clearCallbacks() {
         listener = null
         onFinished = null
+        onExtraJobsDrained = null
     }
 }
 
@@ -66,7 +90,17 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             DownloadBridge.cancelRequested.set(true)
+            DownloadBridge.pauseRequested.set(false)
+            DownloadBridge.hasMoreQueued.set(false)
+            DownloadBridge.http?.cancelActiveDownload()
             updateNotification("Cancelling download…", "", currentPct(lastOverallDone), indeterminate = true, force = true)
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_PAUSE) {
+            DownloadBridge.pauseRequested.set(true)
+            DownloadBridge.hasMoreQueued.set(false)
+            DownloadBridge.http?.cancelActiveDownload()
+            updateNotification("Download paused", "", currentPct(lastOverallDone), indeterminate = false, force = true)
             return START_NOT_STICKY
         }
         if (!workerRunning.compareAndSet(false, true)) {
@@ -82,6 +116,7 @@ class DownloadService : Service() {
         }
 
         DownloadBridge.cancelRequested.set(false)
+        DownloadBridge.pauseRequested.set(false)
         DownloadBridge.running = true
         totalFiles = jobs.size
         totalBytes = 0L
@@ -142,20 +177,41 @@ class DownloadService : Service() {
                         DownloadBridge.listener?.onFileDone(index, done)
                     }
 
+                    override fun onQueueExpanded(newTotalFiles: Int, newTotalBytes: Long) {
+                        this@DownloadService.totalFiles = newTotalFiles
+                        this@DownloadService.totalBytes = newTotalBytes
+                        DownloadBridge.listener?.onQueueExpanded(newTotalFiles, newTotalBytes)
+                    }
+
                     override fun onComplete(saved: Int, skipped: Int, failed: Int) {
+                        val paused = DownloadBridge.pauseRequested.get()
                         val cancelled = DownloadBridge.cancelRequested.get()
+                        val moreQueued = DownloadBridge.hasMoreQueued.get() && !paused && !cancelled
                         DownloadBridge.listener?.onComplete(saved, skipped, failed)
-                        postCompletionNotification(saved, cancelled, failed)
+                        if (!paused && !moreQueued) postCompletionNotification(saved, cancelled, failed)
                     }
                 }
-                MediaDownloader(this, http, DownloadBridge.log).run(jobs, wrapped) {
-                    DownloadBridge.cancelRequested.get()
-                }
+                MediaDownloader(this, http, DownloadBridge.log).runLive(
+                    initialJobs = jobs,
+                    p = wrapped,
+                    shouldCancel = { DownloadBridge.cancelRequested.get() || DownloadBridge.pauseRequested.get() },
+                    isPaused = { DownloadBridge.pauseRequested.get() },
+                    pollExtraJobs = {
+                        val extras = DownloadBridge.drainExtraJobs()
+                        if (extras.isNotEmpty()) {
+                            DownloadBridge.onExtraJobsDrained?.invoke(extras)
+                            extras.map { it.second }
+                        } else {
+                            emptyList()
+                        }
+                    },
+                )
             } finally {
                 val finishCb = DownloadBridge.onFinished
                 DownloadBridge.running = false
                 DownloadBridge.jobs = emptyList()
                 DownloadBridge.http = null
+                DownloadBridge.clearExtraJobs()
                 DownloadBridge.clearCallbacks()
                 workerRunning.set(false)
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -175,7 +231,9 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
-        DownloadBridge.cancelRequested.set(true)
+        if (!DownloadBridge.pauseRequested.get()) {
+            DownloadBridge.cancelRequested.set(true)
+        }
         DownloadBridge.clearCallbacks()
         super.onDestroy()
     }
@@ -213,6 +271,10 @@ class DownloadService : Service() {
         val openPi = PendingIntent.getActivity(
             this, 0, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val pauseIntent = Intent(this, DownloadService::class.java).apply { action = ACTION_PAUSE }
+        val pausePi = PendingIntent.getService(
+            this, 2, pauseIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val cancelIntent = Intent(this, DownloadService::class.java).apply { action = ACTION_CANCEL }
         val cancelPi = PendingIntent.getService(
             this, 1, cancelIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -225,6 +287,7 @@ class DownloadService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(100, pct.coerceIn(0, 100), indeterminate)
+            .addAction(R.drawable.ic_lucide_pause, "Pause", pausePi)
             .addAction(R.drawable.ic_lucide_x, "Cancel", cancelPi)
             .build()
     }
@@ -271,6 +334,7 @@ class DownloadService : Service() {
         private const val NOTIF_ID = 2041
         private const val DONE_NOTIF_ID = 2042
         const val ACTION_CANCEL = "dev.konraditurbe.osmosis.ACTION_CANCEL_DOWNLOAD"
+        const val ACTION_PAUSE = "dev.konraditurbe.osmosis.ACTION_PAUSE_DOWNLOAD"
 
         fun start(
             ctx: Context,
@@ -285,13 +349,23 @@ class DownloadService : Service() {
             DownloadBridge.listener = listener
             DownloadBridge.log = log
             DownloadBridge.onFinished = onFinished
+            DownloadBridge.clearExtraJobs()
             DownloadBridge.cancelRequested.set(false)
+            DownloadBridge.pauseRequested.set(false)
+            DownloadBridge.hasMoreQueued.set(false)
             val intent = Intent(ctx, DownloadService::class.java)
             ContextCompat.startForegroundService(ctx, intent)
         }
 
+        fun pause(ctx: Context) {
+            DownloadBridge.pauseRequested.set(true)
+            val intent = Intent(ctx, DownloadService::class.java).apply { action = ACTION_PAUSE }
+            runCatching { ctx.startService(intent) }
+        }
+
         fun cancel(ctx: Context) {
             DownloadBridge.cancelRequested.set(true)
+            DownloadBridge.pauseRequested.set(false)
             val intent = Intent(ctx, DownloadService::class.java).apply { action = ACTION_CANCEL }
             runCatching { ctx.startService(intent) }
         }

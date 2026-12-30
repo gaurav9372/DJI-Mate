@@ -36,14 +36,17 @@ class QueueListAdapter(
 
     private var rows: List<QueueRow> = emptyList()
     private var downloading: Boolean = false
+    private var paused: Boolean = false
 
-    fun submit(newRows: List<QueueRow>, isDownloading: Boolean) {
+    fun submit(newRows: List<QueueRow>, isDownloading: Boolean, isPaused: Boolean = false) {
         val oldRows = rows
         val oldDl = downloading
+        val oldPaused = paused
         rows = newRows
         downloading = isDownloading
+        paused = isPaused
         if (oldRows.isEmpty() && newRows.isEmpty()) return
-        if (oldDl != isDownloading) {
+        if (oldDl != isDownloading || oldPaused != isPaused) {
             notifyDataSetChanged()
             return
         }
@@ -81,7 +84,11 @@ class QueueListAdapter(
 
     private fun applyBarAndBadge(holder: VH, r: QueueRow) {
         val ctx = holder.itemView.context
-        val colorRes = if (r.done) R.color.osmo_green else R.color.osmo_accent
+        val colorRes = when {
+            r.done -> R.color.osmo_green
+            paused -> R.color.osmo_muted
+            else -> R.color.osmo_accent
+        }
         holder.bar.setIndicatorColor(androidx.core.content.ContextCompat.getColor(ctx, colorRes))
         holder.bar.progress = if (r.done) 100 else r.progressPct
         holder.savedBadge.visibility = if (r.done) View.VISIBLE else View.GONE
