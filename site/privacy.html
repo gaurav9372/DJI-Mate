@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — TesserSync</title>
+  <meta name="description" content="TesserSync Privacy Policy — 100% local Android app with zero cloud accounts, ads, or analytics." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="19" height="19" fill="none">
+            <rect x="6" y="13" width="36" height="24" rx="5" stroke="#FF9F2E" stroke-width="3.2"/>
+            <circle cx="24" cy="25" r="7" stroke="#F2F4F7" stroke-width="3"/>
+            <circle cx="24" cy="25" r="2.8" fill="#FF9F2E"/>
+            <path d="M16 13l2.2-3.5h11.6L32 13" stroke="#FF9F2E" stroke-width="3" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>TesserSync</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html#features">Features</a>
+        <a href="devices.html">Devices</a>
+        <a href="credits.html">Credits</a>
+        <a class="nav-cta" href="https://github.com/gaurav9372/DJI-Mate/releases" target="_blank" rel="noopener noreferrer">Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="page-head">
+      <div class="container">
+        <h1>Privacy Policy</h1>
+        <p>How TesserSync handles your data, permissions, and local camera connections.</p>
+        <span class="meta-pill">Last updated: December 30, 2026</span>
+      </div>
+    </div>
+
+    <div class="container page-body">
+      <div class="prose-card">
+        <h2>1. 100% Local &amp; Private</h2>
+        <p>TesserSync runs entirely on your Android device and communicates directly with your camera over local Wi-Fi (<code>192.168.2.1</code>) and Bluetooth LE. There are <strong>no user accounts, no cloud uploads, no ads, and no analytics or tracking SDKs</strong>.</p>
+        <p>Your photos, videos, GPS coordinates, and camera settings never leave your phone and camera unless you explicitly share or livestream them.</p>
+      </div>
+
+      <div class="prose-card">
+        <h2>2. Android Permissions We Use</h2>
+        <ul>
+          <li><strong>Bluetooth (Scan / Connect):</strong> Discover and pair with nearby DJI cameras.</li>
+          <li><strong>Nearby Wi-Fi / Location:</strong> Join the camera’s local Wi-Fi access point for media browsing and fast downloads. (Older Android versions require Location access for BLE/Wi-Fi scanning.)</li>
+          <li><strong>Media / Storage (via MediaStore):</strong> Save downloaded photos and videos to <code>DCIM/TesserSync</code> and detect clips already saved on your phone.</li>
+          <li><strong>Notifications:</strong> Display live progress and cancel controls during background downloads or GPS Sync.</li>
+          <li><strong>Location (optional):</strong> Used strictly when you manually start GPS Sync to send coordinates over Bluetooth to your camera.</li>
+        </ul>
+      </div>
+
+      <div class="prose-card">
+        <h2>3. Diagnostic Logs</h2>
+        <p>Diagnostic logging is <strong>off by default</strong>. When you tap <strong>Start</strong> in Settings, timestamped session logs are written locally on your phone (keeping only the newest 5 files). When you tap <strong>Stop</strong>, TesserSync packages the log as a <code>.log.gz</code> archive and opens Android’s share sheet so <em>you</em> choose whether to share or discard it. Nothing is uploaded automatically.</p>
+      </div>
+
+      <div class="prose-card">
+        <h2>4. Third-Party Services &amp; External Links</h2>
+        <p>If you open external links (such as GitHub, SolidBilla, or Ko-fi) or manually start an RTMP livestream to YouTube, Twitch, or another server, those third-party services operate under their own privacy policies.</p>
+      </div>
+
+      <div class="prose-card">
+        <h2>5. Changes to This Policy</h2>
+        <p>We may update this Privacy Policy as TesserSync evolves. Updates will always be published at this URL with an updated date above.</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="margin-top:0;padding-top:0;border-top:none">
+        <span><a href="terms.html" style="color:var(--muted);margin-right:16px">Terms &amp; Disclaimer</a><a href="devices.html" style="color:var(--muted);margin-right:16px">Devices</a><a href="credits.html" style="color:var(--muted)">Credits</a></span>
+        <span>Unofficial app — not affiliated with DJI.</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

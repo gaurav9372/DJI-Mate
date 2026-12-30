@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supported Devices — TesserSync</title>
+  <meta name="description" content="Cameras and drones compatible with TesserSync, including verified DJI Osmo Action, Pocket, Nano, and Mavic models." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="19" height="19" fill="none">
+            <rect x="6" y="13" width="36" height="24" rx="5" stroke="#FF9F2E" stroke-width="3.2"/>
+            <circle cx="24" cy="25" r="7" stroke="#F2F4F7" stroke-width="3"/>
+            <circle cx="24" cy="25" r="2.8" fill="#FF9F2E"/>
+            <path d="M16 13l2.2-3.5h11.6L32 13" stroke="#FF9F2E" stroke-width="3" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>TesserSync</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html#features">Features</a>
+        <a class="active" href="devices.html">Devices</a>
+        <a href="credits.html">Credits</a>
+        <a href="https://github.com/gaurav9372/DJI-Mate" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-cta" href="https://github.com/gaurav9372/DJI-Mate/releases" target="_blank" rel="noopener noreferrer">Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="page-head">
+      <div class="container">
+        <h1>Supported Devices</h1>
+        <p>Hardware compatibility inherited from upstream <strong>KonradIT/osmosis</strong>. TesserSync is primarily tested on DJI Osmo Action 5 Pro.</p>
+      </div>
+    </div>
+
+    <div class="container page-body">
+      <div class="group-label">Verified on Hardware</div>
+      <div class="list-card">
+        <div class="list-row"><div><strong>Osmo Action 5 Pro</strong><span>Also Xtra Edge Pro</span></div><span class="badge badge-green">Verified</span></div>
+        <div class="list-row"><div><strong>Osmo Action 6</strong><span>Camera</span></div><span class="badge badge-green">Verified</span></div>
+        <div class="list-row"><div><strong>Osmo Action 4</strong><span>Camera</span></div><span class="badge badge-green">Verified</span></div>
+        <div class="list-row"><div><strong>Osmo Nano</strong><span>Camera</span></div><span class="badge badge-green">Verified</span></div>
+        <div class="list-row"><div><strong>Osmo Pocket 3</strong><span>Also Xtra Muse</span></div><span class="badge badge-green">Verified</span></div>
+        <div class="list-row"><div><strong>Osmo Pocket 4 / 4 Pro</strong><span>Camera</span></div><span class="badge badge-green">Verified</span></div>
+        <div class="list-row"><div><strong>DJI Mavic 3</strong><span>QuickTransfer drone</span></div><span class="badge badge-green">Verified</span></div>
+      </div>
+
+      <div class="group-label">In Progress</div>
+      <div class="list-card">
+        <div class="list-row"><div><strong>Osmo Action 2 / 3</strong><span>Camera</span></div><span class="badge badge-amber">Started</span></div>
+        <div class="list-row"><div><strong>DJI Neo 2</strong><span>QuickTransfer drone</span></div><span class="badge badge-amber">Started</span></div>
+        <div class="list-row"><div><strong>DJI Mini 3</strong><span>QuickTransfer drone</span></div><span class="badge badge-amber">Started</span></div>
+      </div>
+
+      <div class="group-label">Untested &amp; Notes</div>
+      <div class="list-card">
+        <div class="list-row"><div><strong>Xtra Atto / Edge</strong><span>Should work</span></div><span class="badge badge-muted">Untested</span></div>
+        <div class="list-row"><div><strong>Osmo 360</strong><span>Needs Mimo for 360° rendering</span></div><span class="badge badge-muted">Unplanned</span></div>
+        <div class="list-row"><div><strong>Osmo Action 1</strong><span>Uses a different offload protocol (separate upstream branch)</span></div><span class="badge badge-muted">Separate</span></div>
+      </div>
+
+      <div class="prose-card" style="margin-top:20px">
+        <h2>Xtra Rebadges</h2>
+        <p><strong>Edge Pro</strong> = Action 5 Pro · <strong>Atto</strong> = Nano · <strong>Edge</strong> = Action 4 · <strong>Muse</strong> = Pocket 3.</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="margin-top:0;padding-top:0;border-top:none">
+        <span><a href="privacy.html" style="color:var(--muted);margin-right:16px">Privacy Policy</a><a href="terms.html" style="color:var(--muted);margin-right:16px">Terms &amp; Disclaimer</a><a href="credits.html" style="color:var(--muted)">Credits</a></span>
+        <span>Unofficial app — not affiliated with DJI.</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TesserSync — Fast, Private Companion for DJI Cameras</title>
+  <meta name="description" content="A fast, lightweight, clutter-free Android companion app for DJI cameras. Local Wi-Fi transfers, lossless trimming, GPS Sync & RTMP streaming — no cloud account required." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="19" height="19" fill="none">
+            <rect x="6" y="13" width="36" height="24" rx="5" stroke="#FF9F2E" stroke-width="3.2"/>
+            <circle cx="24" cy="25" r="7" stroke="#F2F4F7" stroke-width="3"/>
+            <circle cx="24" cy="25" r="2.8" fill="#FF9F2E"/>
+            <path d="M16 13l2.2-3.5h11.6L32 13" stroke="#FF9F2E" stroke-width="3" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>TesserSync</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="devices.html">Devices</a>
+        <a href="credits.html">Credits</a>
+        <a href="https://github.com/gaurav9372/DJI-Mate" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-cta" href="https://github.com/gaurav9372/DJI-Mate/releases" target="_blank" rel="noopener noreferrer">Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <canvas class="hero-canvas" id="heroDotCanvas" aria-hidden="true"></canvas>
+      <div class="container hero-inner">
+        <div>
+          <div class="hero-eyebrow">
+            <span class="hero-eyebrow-dot"></span>
+            <span>Android 10+ · 100% Local &amp; Open Source</span>
+          </div>
+          <h1>Fast, clutter-free transfers for DJI cameras.</h1>
+          <p class="hero-sub">
+            Your lightweight Android companion for browsing, trimming, downloading, GPS Sync, and RTMP livestreaming — directly over local Wi-Fi with zero cloud account.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/gaurav9372/DJI-Mate/releases" target="_blank" rel="noopener noreferrer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              Download APK
+            </a>
+            <a class="btn btn-tonal" href="https://github.com/gaurav9372/DJI-Mate" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+          </div>
+          <div class="hero-meta">Unofficial companion app · MIT-based fork of KonradIT/osmosis · v1.6.1-rc2</div>
+        </div>
+
+        <div class="phone-preview" aria-label="TesserSync Home Screen preview">
+          <div class="phone-notch"></div>
+          <div class="phone-title">TesserSync</div>
+          <div class="phone-sub">Your fast, lightweight companion for DJI cameras.</div>
+          <div class="phone-card">
+            <div class="phone-icon-badge">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            </div>
+            <strong>Fast Transfer</strong>
+            <span>Browse, preview &amp; download full-res clips over local Wi-Fi.</span>
+            <div class="phone-dots"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="phone-cta">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            Find My Device
+          </div>
+          <div class="phone-legal">By continuing, you agree to the<br />Terms &amp; Privacy Policy</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-eyebrow">Features</div>
+        <h2 class="section-title">Everything you need. Nothing you don’t.</h2>
+        <p class="section-sub">Designed for a better UI and experience, faster local Wi-Fi speeds, and a smaller, clutter-free app.</p>
+
+        <div class="features-grid">
+          <article class="feat-card wide">
+            <div class="feat-icon">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            </div>
+            <h3>Fast Local Wi-Fi Transfer</h3>
+            <p>Browse your camera’s gallery with thumbnails, stream previews directly from the SD card, and download full-resolution clips straight to your phone over local Wi-Fi (192.168.2.1).</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-icon">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+            </div>
+            <h3>100% Private &amp; Local</h3>
+            <p>No logins, no activation servers, no ads, no analytics. Your footage never leaves your camera and phone.</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-icon">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
+            </div>
+            <h3>GPS Sync &amp; RTMP Stream</h3>
+            <p>Stream phone GPS coordinates over Bluetooth or broadcast live from supported cameras to YouTube, Twitch, or any RTMP endpoint.</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-icon">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+            </div>
+            <h3>Smart Filters &amp; Sorting</h3>
+            <p>Switch between Grid and List views, pinch-to-resize columns, select whole days at once, and filter by type, size, date, or favorites.</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-icon">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg>
+            </div>
+            <h3>Trim &amp; Frame Grab</h3>
+            <p>Download just the slice you need in original quality, or grab a full-resolution JPEG frame directly from a paused video.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-eyebrow">Compatibility</div>
+        <h2 class="section-title">Verified on real hardware</h2>
+        <p class="section-sub">Works across the DJI Osmo lineup and select QuickTransfer drones — plus Xtra rebadges.</p>
+        <div class="chip-strip">
+          <span class="chip"><i class="chip-dot"></i>Osmo Action 5 Pro</span>
+          <span class="chip"><i class="chip-dot"></i>Osmo Action 6</span>
+          <span class="chip"><i class="chip-dot"></i>Osmo Action 4</span>
+          <span class="chip"><i class="chip-dot"></i>Osmo Nano</span>
+          <span class="chip"><i class="chip-dot"></i>Osmo Pocket 3</span>
+          <span class="chip"><i class="chip-dot"></i>Osmo Pocket 4 / 4 Pro</span>
+          <span class="chip"><i class="chip-dot"></i>DJI Mavic 3</span>
+        </div>
+        <a class="btn btn-tonal" href="devices.html">See full device list →</a>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-eyebrow">Why TesserSync?</div>
+        <h2 class="section-title">Built to stay out of your way</h2>
+        <p class="section-sub">A smaller, faster alternative focused purely on managing your camera footage.</p>
+        <div class="compare-grid">
+          <div class="compare-card highlight">
+            <h3>TesserSync</h3>
+            <ul>
+              <li><strong>Zero account required</strong> — works immediately offline</li>
+              <li><strong>Tiny app size</strong> — no bloat, ads, or social feeds</li>
+              <li><strong>Local Wi-Fi only</strong> — talks directly to <code>192.168.2.1</code></li>
+              <li><strong>Open source</strong> — built on MIT-licensed <code>KonradIT/osmosis</code></li>
+            </ul>
+          </div>
+          <div class="compare-card">
+            <h3>Typical Official Companion Apps</h3>
+            <ul>
+              <li>Mandatory logins &amp; activation checks</li>
+              <li>Large downloads bundled with editors &amp; store promos</li>
+              <li>Cloud telemetry &amp; analytics endpoints</li>
+              <li>Cluttered multi-tab menus just to grab a clip</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="border-bottom:none">
+      <div class="container">
+        <div class="cta-band">
+          <div>
+            <h2>Support TesserSync development</h2>
+            <p>TesserSync is free, open source, and built by an independent creator.</p>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://ko-fi.com/shreyanshgaurav" target="_blank" rel="noopener noreferrer">Buy me a Ko-fi</a>
+            <a class="btn btn-tonal" href="credits.html">Contributors &amp; Credits</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="index.html"><span>TesserSync</span></a>
+          <p class="footer-desc">A fast, lightweight, clutter-free Android companion for DJI cameras. Fork of KonradIT/osmosis (MIT License).</p>
+        </div>
+        <div class="footer-col">
+          <h4>App</h4>
+          <a href="index.html">Home</a>
+          <a href="devices.html">Supported Devices</a>
+          <a href="credits.html">Contributors &amp; Credits</a>
+          <a href="https://github.com/gaurav9372/DJI-Mate/releases" target="_blank" rel="noopener noreferrer">Download APK</a>
+        </div>
+        <div class="footer-col">
+          <h4>Legal</h4>
+          <a href="privacy.html">Privacy Policy</a>
+          <a href="terms.html">Terms &amp; Disclaimer</a>
+          <a href="https://github.com/KonradIT/osmosis/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">MIT License</a>
+        </div>
+        <div class="footer-col">
+          <h4>Creator</h4>
+          <a href="https://solidbilla.com/about/" target="_blank" rel="noopener noreferrer">About Me</a>
+          <a href="https://solidbilla.com/foundry/" target="_blank" rel="noopener noreferrer">Other Apps</a>
+          <a href="https://ko-fi.com/shreyanshgaurav" target="_blank" rel="noopener noreferrer">Buy me a Ko-fi</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Independent unofficial app — not affiliated with, authorized, or endorsed by SZ DJI Technology Co., Ltd.</span>
+        <span>“DJI” and “Osmo” are trademarks of their respective owners.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="dots.js"></script>
+</body>
+</html>
