@@ -46,8 +46,13 @@ class OsmoScanner(
         val settings = ScanSettings.Builder()
             .setScanMode(if (continuous) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
-        scanner.startScan(null, settings, cb)
-        listener.onLog(if (continuous) "Scan: started (continuous balanced)" else "Scan: started")
+        try {
+            scanner.startScan(null, settings, cb)
+            listener.onLog(if (continuous) "Scan: started (continuous balanced)" else "Scan: started")
+        } catch (t: Throwable) {
+            scanning = false
+            listener.onLog("Scan: startScan failed (${t.javaClass.simpleName}: ${t.message})")
+        }
     }
 
     fun stop() {
@@ -64,8 +69,6 @@ class OsmoScanner(
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val dev = result.device
             val address = dev.address
-            if (results.complete(address)) return
-
             val rec = result.scanRecord
             val msd = rec?.manufacturerSpecificData
             var cid: Int? = null
@@ -79,18 +82,19 @@ class OsmoScanner(
             }
 
             val decoded = payload?.let(BleAdvert::decode)
-            val hit = results.record(address, rec?.deviceName ?: safeName(dev), decoded) ?: run {
-                // Keep continuous RSSI updates flowing even after first complete hit.
-                if (continuous && decoded != null && results.complete(address)) {
-                    val recName = rec?.deviceName ?: safeName(dev)
+            val recName = rec?.deviceName ?: safeName(dev)
+            if (results.complete(address)) {
+                // Keep continuous RSSI updates flowing so live signal rings & bars stay accurate.
+                if (continuous) {
                     val b = Brand.of(address, recName, djiCid = cid != null)
-                    val mId = decoded.modelId
+                    val mId = decoded?.modelId
                     if (b != Brand.UNKNOWN || mId != null) {
                         listener.onHit(dev, result.rssi, recName, b, mId)
                     }
                 }
                 return
             }
+            val hit = results.record(address, recName, decoded) ?: return
             val modelGuess = when {
                 hit.modelId != null -> BleConstants.MODEL_NAMES[hit.modelId] ?: "unknown(0x%04x)".format(hit.modelId)
                 decoded?.newFormat == true -> "unknown(productType=${decoded.rawProductType})"

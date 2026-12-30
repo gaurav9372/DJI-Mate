@@ -17,6 +17,17 @@ class ConnectionSheetController(
 ) {
     private var sheet: BottomSheetDialog? = null
     private var contentView: View? = null
+    private val timeoutHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val timeoutRunnable = Runnable {
+        if (sheet != null) {
+            android.widget.Toast.makeText(
+                activity,
+                "Connection timed out — make sure camera is powered on nearby",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            sheet?.cancel()
+        }
+    }
 
     val isShowing: Boolean get() = contentView != null
 
@@ -31,6 +42,7 @@ class ConnectionSheetController(
         dlg.setCancelable(true)
         view.findViewById<View>(R.id.btnConnCancel).setOnClickListener { dlg.cancel() }
         dlg.setOnCancelListener {
+            timeoutHandler.removeCallbacks(timeoutRunnable)
             sheet = null
             contentView = null
             onCancel()
@@ -39,9 +51,11 @@ class ConnectionSheetController(
         contentView = view
         dlg.show()
         updateSteps(3)
+        timeoutHandler.postDelayed(timeoutRunnable, 30_000L)
     }
 
     fun dismiss() {
+        timeoutHandler.removeCallbacks(timeoutRunnable)
         val dlg = sheet ?: return
         sheet = null
         contentView = null

@@ -1244,6 +1244,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
      *  can take the camera's single BLE link without contention. Safe to call when nothing is active. */
     private fun teardownOffload(clearProgress: Boolean = true) {
         stopKeepalive()
+        main.removeCallbacks(wifiLostCheck)
         dev.konraditurbe.osmosis.net.Highlights.provider = null
         dev.konraditurbe.osmosis.net.PreviewNav.clear()
         // Supersede any datalink worker still running, and close the session it is mid-fetch on.
@@ -1933,9 +1934,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             return
         }
         // Android can already search for the AP while it finishes waking (upstream #63).
-        // Use a short 400ms settle for fallback credentials instead of the old 3s dead sleep.
+        // Keep the safe 3s settle when using fallback credentials.
         if (connectionAttempt?.startup?.fast == true && freshCredentials) promptWifiConsent(offloadSsid, offloadPass)
-        else postForGatt(gatt, 400) { promptWifiConsent(offloadSsid, offloadPass) }
+        else postForGatt(gatt, 3000) { promptWifiConsent(offloadSsid, offloadPass) }
     }
 
     /** Kick off the camera Wi-Fi join. Android's own WifiNetworkSpecifier consent popup is explanatory
@@ -2123,22 +2124,32 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 open(alt) ?: return@Thread
             } else first
 
-            pendingSession = null
-            datalink = dl
-            dev.konraditurbe.osmosis.net.Highlights.provider = { h -> dl.getHighlights(h) }
-            // Even with no files, keep the AP up and poll status while the grid is open.
-            val reached = dl.handshakeOk
-            if (reached) dl.startKeepAlive()
-            storageForBit.clear()
-            val fixed = applyStorageAndSort(files)
-            logLine("MANIFEST: ${fixed.size} files — " +
-                fixed.groupBy { it.storage }.entries.sortedBy { it.key }
-                    .joinToString(", ") { (s, list) -> "storage=$s (${list.size} files)" } +
-                (if (dl.moreAvailable) " · more on scroll" else ""))
-            main.post {
-                if (gen != datalinkGen.get()) return@post
-                showGrid(fixed, reached = reached)
-                attempt.mark(if (reached) "gallery_ready" else "datalink_failed")
+            try {
+                pendingSession = null
+                datalink = dl
+                dev.konraditurbe.osmosis.net.Highlights.provider = { h -> dl.getHighlights(h) }
+                // Even with no files, keep the AP up and poll status while the grid is open.
+                val reached = dl.handshakeOk
+                if (reached) dl.startKeepAlive()
+                storageForBit.clear()
+                val fixed = applyStorageAndSort(files)
+                logLine("MANIFEST: ${fixed.size} files — " +
+                    fixed.groupBy { it.storage }.entries.sortedBy { it.key }
+                        .joinToString(", ") { (s, list) -> "storage=$s (${list.size} files)" } +
+                    (if (dl.moreAvailable) " · more on scroll" else ""))
+                main.post {
+                    if (gen != datalinkGen.get()) return@post
+                    showGrid(fixed, reached = reached)
+                    attempt.mark(if (reached) "gallery_ready" else "datalink_failed")
+                }
+            } catch (t: Throwable) {
+                logLine("datalink finalize error: ${t::class.java.name}: ${t.message}")
+                lastDatalinkError = "${t::class.java.simpleName}: ${t.message}"
+                main.post {
+                    if (gen == datalinkGen.get() && !isFinishing && !isDestroyed) {
+                        showGrid(emptyList(), reached = false)
+                    }
+                }
             }
         }.start()
     }

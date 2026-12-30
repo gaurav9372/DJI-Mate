@@ -71,6 +71,7 @@ class ApJoiner(context: Context, private val listener: Listener) {
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                if (cb !== this) return
                 val bound = cm.bindProcessToNetwork(network)
                 val link = runCatching { cm.getLinkProperties(network) }.getOrNull()
                 listener.onLog("WiFi: onAvailable, bindProcessToNetwork=$bound")
@@ -84,10 +85,12 @@ class ApJoiner(context: Context, private val listener: Listener) {
             }
 
             override fun onUnavailable() {
+                if (cb !== this) return
                 listener.onFailed("WiFi: onUnavailable (wrong password, AP down, or user cancelled)")
             }
 
             override fun onLost(network: Network) {
+                if (cb !== this) return
                 listener.onLog("WiFi: onLost")
                 listener.onLost()
             }
@@ -95,7 +98,12 @@ class ApJoiner(context: Context, private val listener: Listener) {
         cb?.let { runCatching { cm.unregisterNetworkCallback(it) } }
         cb = callback
         listener.onLog("WiFi: requesting \"$ssid\" (${if (wpa3) "WPA3" else "WPA2"}, no-internet)...")
-        cm.requestNetwork(request, callback)
+        try {
+            cm.requestNetwork(request, callback)
+        } catch (t: Throwable) {
+            if (cb === callback) cb = null
+            listener.onFailed("WiFi: requestNetwork failed (${t.javaClass.simpleName}: ${t.message})")
+        }
     }
 
     /**
@@ -112,6 +120,8 @@ class ApJoiner(context: Context, private val listener: Listener) {
         val ssid = lastSsid ?: return false
         cb?.let { runCatching { cm.unregisterNetworkCallback(it) } }
         cb = null
+        // Clear any stale binding to the dropped AP before negotiating the new network.
+        runCatching { cm.bindProcessToNetwork(null) }
         join(ssid, lastPassphrase, lastWpa3)
         return true
     }

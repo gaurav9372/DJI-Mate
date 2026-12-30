@@ -76,14 +76,17 @@ class DumlTransport(
     private var msgId51 = 0
     private var seq51 = 0
 
-    private lateinit var sock: DatagramSocket
-    private lateinit var peer: InetAddress
+    private val sendLock = Any()
+
+    @Volatile private var sock: DatagramSocket? = null
+    @Volatile private var peer: InetAddress? = null
 
     /** The last packet handed to the socket — kept so a query can be logged verbatim and diffed. */
+    @Volatile
     var lastSentPacket: ByteArray? = null
         private set
 
-    val peerAddress: InetAddress? get() = if (::peer.isInitialized) peer else null
+    val peerAddress: InetAddress? get() = peer
     val peerIp: String? get() = peerAddress?.hostAddress
 
     /** The peer's own sequence channel, learned from bytes 8–9 of everything it sends. */
@@ -92,29 +95,33 @@ class DumlTransport(
     /** Our current send sequence — for diagnosing window drift. See [routingHeader]. */
     val seq: Int get() = udpSeq
 
-    val isOpen: Boolean get() = ::sock.isInitialized && !sock.isClosed
+    val isOpen: Boolean get() = sock?.let { !it.isClosed } == true
 
-    val localPort: Int get() = if (::sock.isInitialized) sock.localPort else -1
+    val localPort: Int get() = sock?.localPort ?: -1
 
     // ---- lifecycle ---------------------------------------------------------------------------------
 
     /** Create the socket and pick a session id. Does not talk to the peer yet. */
     fun open(ip: String) {
-        peer = InetAddress.getByName(ip)
-        sock = if (bindLocalPort) {
-            runCatching { DatagramSocket(port) }
-                .onFailure { log("datalink: local udp/$port unavailable (${it.message}) — falling back") }
-                .getOrElse { DatagramSocket() }
-        } else DatagramSocket()
-        sock.soTimeout = 200
-        sessionId = Random.nextInt(0x1000, 0xFFFE)
-        udpSeq = 0
-        // Fresh base per connect, 8-aligned — see [baseSeq]. camChannel starts here because until the
-        // peer says otherwise, the only sequence space either side knows about is the one we proposed.
-        baseSeq = Random.nextInt(0x1000, 0xF000) and 0xFFF8
-        camChannel = baseSeq
-        peerCursor = 0
-        peerDownloadCursor = 0
+        synchronized(sendLock) {
+            runCatching { sock?.close() }
+            peer = InetAddress.getByName(ip)
+            val s = if (bindLocalPort) {
+                runCatching { DatagramSocket(port) }
+                    .onFailure { log("datalink: local udp/$port unavailable (${it.message}) — falling back") }
+                    .getOrElse { DatagramSocket() }
+            } else DatagramSocket()
+            s.soTimeout = 200
+            sock = s
+            sessionId = Random.nextInt(0x1000, 0xFFFE)
+            udpSeq = 0
+            // Fresh base per connect, 8-aligned — see [baseSeq]. camChannel starts here because until the
+            // peer says otherwise, the only sequence space either side knows about is the one we proposed.
+            baseSeq = Random.nextInt(0x1000, 0xF000) and 0xFFF8
+            camChannel = baseSeq
+            peerCursor = 0
+            peerDownloadCursor = 0
+        }
     }
 
     /**
@@ -146,7 +153,9 @@ class DumlTransport(
     }
 
     fun close() {
-        runCatching { if (::sock.isInitialized) sock.close() }
+        val s = sock
+        sock = null
+        runCatching { s?.close() }
     }
 
     // ---- send --------------------------------------------------------------------------------------
@@ -154,9 +163,12 @@ class DumlTransport(
     /** Send a UDP packet, swallowing a send failure. When the AP drops or the network is unbound
      *  mid-session `sock.send` throws ENETUNREACH — expected on a dying link, and it must NEVER crash
      *  the keep-alive thread (it once did). */
-    private fun sendPacket(pkt: ByteArray): Boolean {
+    private fun sendPacket(pkt: ByteArray): Boolean = synchronized(sendLock) {
+        val s = sock ?: return false
+        val p = peer ?: return false
+        if (s.isClosed) return false
         lastSentPacket = pkt
-        return runCatching { sock.send(DatagramPacket(pkt, pkt.size, peer, port)) }.isSuccess
+        runCatching { s.send(DatagramPacket(pkt, pkt.size, p, port)) }.isSuccess
     }
 
     fun sendRaw(pktType: Int, payload: ByteArray) {
@@ -264,15 +276,16 @@ class DumlTransport(
                 val remaining = deadline - System.nanoTime()
                 if (remaining <= 0) break
                 val p = DatagramPacket(buf, buf.size)
+                val s = sock ?: break
                 try {
                     if (complete != null) {
                         val nextTimeout = ((remaining + 999_999) / 1_000_000).coerceIn(1, 200).toInt()
                         if (nextTimeout != timeoutMs) {
-                            sock.soTimeout = nextTimeout
+                            s.soTimeout = nextTimeout
                             timeoutMs = nextTimeout
                         }
                     }
-                    sock.receive(p)
+                    s.receive(p)
                 } catch (_: java.net.SocketTimeoutException) {
                     continue
                 } catch (_: java.io.IOException) {
@@ -298,7 +311,7 @@ class DumlTransport(
                 if (complete?.invoke(data) == true) break
             }
         } finally {
-            if (timeoutMs != 200 && isOpen) runCatching { sock.soTimeout = 200 }
+            if (timeoutMs != 200 && isOpen) runCatching { sock?.soTimeout = 200 }
         }
         return out
     }

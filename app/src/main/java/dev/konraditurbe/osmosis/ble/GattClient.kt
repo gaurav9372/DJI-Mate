@@ -46,6 +46,12 @@ class GattClient(
         private set
 
     fun connect(device: BluetoothDevice) {
+        // Close any prior handle so repeated connects never leak Android GATT slots or keep the camera busy.
+        gatt?.let { old ->
+            runCatching { old.disconnect() }
+            runCatching { old.close() }
+        }
+        cccdQueue.clear()
         closed = false
         listener.onLog("GATT: connecting to ${device.address} ...")
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
@@ -117,6 +123,12 @@ class GattClient(
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (closed) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                listener.onLog("GATT: service discovery failed (status=$status)")
+                listener.onDisconnected()
+                return
+            }
             val svc = g.getService(BleConstants.SERVICE_FFF0)
             if (svc == null) {
                 listener.onLog(
@@ -162,11 +174,13 @@ class GattClient(
             descriptor: BluetoothGattDescriptor,
             status: Int,
         ) {
+            if (closed) return
             listener.onLog("GATT: notify enabled on ${short(descriptor.characteristic.uuid)} (status=$status)")
             writeNextCccd(g)
         }
 
         private fun writeArmPairing(g: BluetoothGatt) {
+            if (closed) return
             val ch = g.getService(BleConstants.SERVICE_FFF0)?.getCharacteristic(BleConstants.CHAR_FFF4)
             if (ch == null) {
                 listener.onReady(this@GattClient)
@@ -175,6 +189,10 @@ class GattClient(
             // Write-with-response so we can sequence pairing AFTER this completes (onCharacteristicWrite).
             val ok = writeChar(g, ch, byteArrayOf(0x01, 0x00), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
             listener.onLog("GATT: writing [01 00] to fff4 (arm pairing) issued=$ok")
+            if (!ok) {
+                listener.onLog("GATT: failed to issue arm-pairing write; closing session")
+                listener.onDisconnected()
+            }
         }
 
         override fun onCharacteristicWrite(
@@ -182,6 +200,7 @@ class GattClient(
             ch: BluetoothGattCharacteristic,
             status: Int,
         ) {
+            if (closed) return
             if (ch.uuid == BleConstants.CHAR_FFF4) {
                 listener.onLog("GATT: fff4 arm write complete (status=$status)")
                 listener.onReady(this@GattClient)
@@ -191,6 +210,7 @@ class GattClient(
         // API <= 32 delivers notifications here.
         @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
+            if (closed) return
             dispatch(ch.uuid, ch.value ?: ByteArray(0))
         }
 
@@ -200,6 +220,7 @@ class GattClient(
             ch: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
+            if (closed) return
             dispatch(ch.uuid, value)
         }
     }
