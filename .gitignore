@@ -36,7 +36,8 @@ __pycache__/
 # Local secrets (GitLab token for F-Droid submission, etc.)
 .env
 
-# Private planning docs & local interactive prototype (kept locally only)
+# Private local-only workspace (prototype & planning docs)
+Private/
 revamp-prototype/
 REVAMP_ROADMAP.md
 About.md
