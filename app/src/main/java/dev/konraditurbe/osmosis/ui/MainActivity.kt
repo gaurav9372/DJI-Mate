@@ -148,16 +148,32 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
     private lateinit var infoStorageUsed: TextView
     private lateinit var infoStorageFree: TextView
     private lateinit var infoGpsCard: View
+    private lateinit var infoGpsDesc: TextView
+    private lateinit var infoGpsBtn: View
+    private lateinit var infoGpsBtnIcon: android.widget.ImageView
+    private lateinit var infoGpsBtnText: TextView
     private lateinit var infoRtmpCard: View
     private lateinit var infoRtmpDesc: TextView
-    private lateinit var infoLogsCard: View
-    private lateinit var infoLogsDesc: TextView
-    private lateinit var infoLogsSwitch: com.google.android.material.materialswitch.MaterialSwitch
     private lateinit var cameraList: RecyclerView
     private lateinit var cameraAdapter: CameraListAdapter
+    private lateinit var homeGroup: View
+    private lateinit var homeFeaturePager: androidx.viewpager2.widget.ViewPager2
+    private lateinit var homeSliderDots: android.widget.LinearLayout
     private lateinit var setupGroup: View
     private lateinit var selectorGroup: View
     private lateinit var gridGroup: View
+    private var findDeviceSheet: FindDeviceSheetController? = null
+    private val homeSlideRunnable = object : Runnable {
+        override fun run() {
+            if (homeGroup.visibility == View.VISIBLE && ::homeFeaturePager.isInitialized) {
+                val count = homeFeaturePager.adapter?.itemCount ?: 0
+                if (count > 1) {
+                    homeFeaturePager.setCurrentItem((homeFeaturePager.currentItem + 1) % count, true)
+                }
+            }
+            main.postDelayed(this, 3500L)
+        }
+    }
     private lateinit var selectorHint: TextView
     private lateinit var scanDot: View
     private lateinit var connectBar: LinearProgressIndicator
@@ -450,7 +466,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                     gridGroup.visibility == View.VISIBLE && activeTab != HomeTab.GALLERY -> {
                         showTab(HomeTab.GALLERY)
                     }
-                    gridGroup.visibility == View.VISIBLE -> switchToSelector()
+                    gridGroup.visibility == View.VISIBLE -> switchToHome()
+                    selectorGroup.visibility == View.VISIBLE -> switchToHome(force = true)
+                    setupGroup.visibility == View.VISIBLE -> switchToHome(force = true)
                     else -> {
                         isEnabled = false
                         onBackPressedDispatcher.onBackPressed()
@@ -461,6 +479,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         // Screen stays on only while connecting/joining Wi-Fi or actively downloading (see updateKeepScreenOn).
         grid = findViewById(R.id.grid)
         cameraList = findViewById(R.id.cameraList)
+        homeGroup = findViewById(R.id.homeGroup)
+        homeFeaturePager = findViewById(R.id.homeFeaturePager)
+        homeSliderDots = findViewById(R.id.homeSliderDots)
         setupGroup = findViewById(R.id.setupGroup)
         selectorGroup = findViewById(R.id.selectorGroup)
         gridGroup = findViewById(R.id.gridGroup)
@@ -468,8 +489,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         scanDot = findViewById(R.id.scanDot)
         connectBar = findViewById(R.id.connectBar)
         savedCameras = SavedCameras(getSharedPreferences("osmosis", MODE_PRIVATE))
+        findViewById<View>(R.id.btnCamBack).setOnClickListener { switchToHome() }
         findViewById<View>(R.id.btnRescan).setOnClickListener { startCameraScan(select = true) }
-        findViewById<View>(R.id.btnCamOverflow).setOnClickListener { showChooseDeviceMenu(it) }
+        wireHomeScreen()
         cameraAdapter = CameraListAdapter(
             onTap = { r -> onCamRowClick(r) },
             onLongPress = { r -> onCamRowDelete(r) },
@@ -564,15 +586,19 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             intent?.getBooleanExtra("offload", false) == true ||
             intent?.getBooleanExtra("wifi", false) == true
         when {
-            shortcutMac != null -> main.postDelayed({ startCameraScan(select = true) }, 300)
-            hookDriving -> { /* test hook drives scan */ }
-            !isSetupReady() -> {
-                setupShownOnce = true
-                setupGroup.visibility = View.VISIBLE
-                selectorGroup.visibility = View.GONE
-                renderSetup()
+            shortcutMac != null -> {
+                homeGroup.visibility = View.GONE
+                selectorGroup.visibility = View.VISIBLE
+                main.postDelayed({ startCameraScan(select = true) }, 300)
             }
-            else -> startCameraScan(select = true)
+            hookDriving -> { /* test hook drives scan */ }
+            else -> {
+                homeGroup.visibility = View.VISIBLE
+                setupGroup.visibility = View.GONE
+                selectorGroup.visibility = View.GONE
+                gridGroup.visibility = View.GONE
+                if (isSetupReady()) startCameraScan(select = true)
+            }
         }
     }
 
@@ -620,10 +646,25 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun onPause() {
+        main.removeCallbacks(homeSlideRunnable)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
         if (setupGroup.visibility == View.VISIBLE) renderSetup()
         if (gridGroup.visibility == View.VISIBLE) adapter?.refreshDownloadedCache()
+        findDeviceSheet?.let { sheet ->
+            if (sheet.isShowing()) {
+                sheet.refresh()
+                if (isSetupReady()) startCameraScan(select = false)
+            }
+        }
+        main.removeCallbacks(homeSlideRunnable)
+        if (homeGroup.visibility == View.VISIBLE) {
+            main.postDelayed(homeSlideRunnable, 3500L)
+        }
     }
 
     /**
@@ -646,6 +687,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
 
     override fun onDestroy() {
         super.onDestroy()
+        main.removeCallbacks(homeSlideRunnable)
+        findDeviceSheet?.dismiss()
         dev.konraditurbe.osmosis.net.DownloadBridge.clearCallbacks()
         // Deliberately NOT closing the log file here: GPS sync runs as a foreground service and the
         // user is usually out with the Activity long gone, so the file has to stay open for it. Every
@@ -759,16 +802,17 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                 Triple(R.drawable.bg_lock_rtmp, R.color.osmo_danger, getString(R.string.rtmp_connecting_banner, streamWho, rtmpStep))
             else -> null
         }
-        listOf(lockBanner, galLockBanner).forEach { tv ->
-            if (banner != null) {
-                tv.setBackgroundResource(banner.first)
-                tv.setTextColor(ContextCompat.getColor(this, banner.second))
-                tv.text = banner.third
-                tv.visibility = View.VISIBLE
-            } else {
-                tv.visibility = View.GONE
-            }
+        // Keep the active-session ribbon off the Gallery page; show it only on Choose Device / Info + phone notification.
+        galLockBanner.visibility = View.GONE
+        if (banner != null) {
+            lockBanner.setBackgroundResource(banner.first)
+            lockBanner.setTextColor(ContextCompat.getColor(this, banner.second))
+            lockBanner.text = banner.third
+            lockBanner.visibility = View.VISIBLE
+        } else {
+            lockBanner.visibility = View.GONE
         }
+        renderInfoGpsButton()
         val locked = banner != null
         cameraAdapter.locked = locked
         cameraAdapter.liveMac = if (rtmpStreaming) rtmpRow?.mac else null
@@ -1056,6 +1100,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             savedRows.forEach { listItems.add(CamListItem.Row(it)) }
         }
         cameraAdapter.submit(listItems)
+        findDeviceSheet?.let { if (it.isShowing()) it.refresh() }
         selectorHint.text = if (scanBurstActive) getString(R.string.searching_devices) else getString(R.string.auto_scanning)
         scanDot.backgroundTintList = android.content.res.ColorStateList.valueOf(
             ContextCompat.getColor(this, if (scanBurstActive) R.color.osmo_accent else R.color.osmo_green)
@@ -1468,6 +1513,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         // camera from re-advertising ("not available" on rescan) and wedged the next camera's connect on
         // its first GATT step. teardownOffload is null-safe/idempotent, so redundant callers are fine.
         teardownOffload()
+        activeTab = HomeTab.GALLERY
+        homeGroup.visibility = View.GONE
+        main.removeCallbacks(homeSlideRunnable)
         selectorGroup.animate().cancel()
         gridGroup.animate().cancel()
         androidx.transition.TransitionManager.endTransitions(findViewById(R.id.mainRoot))
@@ -1632,6 +1680,12 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         }
         if (requestCode == REQ_SETUP_PERMS) {
             renderSetup()
+            findDeviceSheet?.let { sheet ->
+                if (sheet.isShowing()) {
+                    sheet.refresh()
+                    if (isSetupReady()) startCameraScan(select = false)
+                }
+            }
             return
         }
         if (requestCode != REQ_PERMS) return
@@ -2042,7 +2096,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                     startWifiFlow(offloadSsid, offloadPass)
                 }
             }
-            .setNegativeButton(R.string.back_to_cameras) { _, _ -> switchToSelector() }
+            .setNegativeButton(R.string.back_to_cameras) { _, _ -> switchToHome(force = true) }
             .setCancelable(false)
             .show()
     }
@@ -2091,7 +2145,15 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         switchToGrid()
         renderBatteryAndInfo()
         applyOrientationChrome()
-        if (!preserveFilters) resetGalleryChips()
+        if (!preserveFilters) {
+            resetGalleryChips()
+            val prefView = getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE)
+                .getString(SettingsActivity.KEY_DEFAULT_VIEW, "grid")
+            adapter?.setViewMode(
+                if (prefView == "list") MediaGridAdapter.ViewMode.LIST else MediaGridAdapter.ViewMode.GRID
+            )
+            applyQuickChipsVisual()
+        }
         if (files.isEmpty()) {
             adapter?.release()
             adapter = null
@@ -2195,7 +2257,21 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
                 }
             }
         }
+        // If the camera isn't reachable, back returns straight to Home.
         val lm = GridLayoutManager(this, gridCols)
+        if (!preserveFilters) {
+            val sp = getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE)
+            ad.setViewMode(
+                if (sp.getString(SettingsActivity.KEY_DEFAULT_VIEW, "grid") == "list")
+                    MediaGridAdapter.ViewMode.LIST else MediaGridAdapter.ViewMode.GRID
+            )
+            when (sp.getString(SettingsActivity.KEY_DEFAULT_SORT, "date_desc")) {
+                "date_asc" -> ad.setSort(MediaGridAdapter.SortBy.DATE, asc = true)
+                "size_desc" -> ad.setSort(MediaGridAdapter.SortBy.SIZE, asc = false)
+                "name_asc" -> ad.setSort(MediaGridAdapter.SortBy.NAME, asc = true)
+                else -> ad.setSort(MediaGridAdapter.SortBy.DATE, asc = false)
+            }
+        }
         lm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int) =
                 if (ad.isHeader(position) || ad.viewMode == MediaGridAdapter.ViewMode.LIST) gridCols else 1
@@ -2407,11 +2483,12 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         infoStorageUsed = findViewById(R.id.infoStorageUsed)
         infoStorageFree = findViewById(R.id.infoStorageFree)
         infoGpsCard = findViewById(R.id.infoGpsCard)
+        infoGpsDesc = findViewById(R.id.infoGpsDesc)
+        infoGpsBtn = findViewById(R.id.infoGpsBtn)
+        infoGpsBtnIcon = findViewById(R.id.infoGpsBtnIcon)
+        infoGpsBtnText = findViewById(R.id.infoGpsBtnText)
         infoRtmpCard = findViewById(R.id.infoRtmpCard)
         infoRtmpDesc = findViewById(R.id.infoRtmpDesc)
-        infoLogsCard = findViewById(R.id.infoLogsCard)
-        infoLogsDesc = findViewById(R.id.infoLogsDesc)
-        infoLogsSwitch = findViewById(R.id.infoLogsSwitch)
 
         queueListRv.layoutManager = LinearLayoutManager(this)
         galSwipeRefresh.setColorSchemeColors(ContextCompat.getColor(this, R.color.osmo_accent))
@@ -2419,14 +2496,15 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         galSwipeRefresh.setOnRefreshListener { refreshMediaLibrary() }
 
         btnGalBack.setOnClickListener {
-            if (adapter?.selectMode == true) adapter?.exitSelectMode() else switchToSelector()
+            if (adapter?.selectMode == true) adapter?.exitSelectMode() else switchToHome()
         }
         findViewById<View>(R.id.btnGalMenu).setOnClickListener { if (!loadingManifest) showGalleryMenu(it) }
         btnSelectAll.setOnClickListener {
+            maybeHaptic(it)
             val skipped = adapter?.selectAllVisibleMulti() ?: 0
             if (skipped > 0) toast("Skipped $skipped burst — open burst to pick a frame")
         }
-        btnSelectPending.setOnClickListener { adapter?.selectAllVisiblePendingMulti() }
+        btnSelectPending.setOnClickListener { maybeHaptic(it); adapter?.selectAllVisiblePendingMulti() }
         galDlRibbon.setOnClickListener { showTab(HomeTab.QUEUE) }
         findViewById<View>(R.id.btnGalEmptyAction).setOnClickListener {
             adapter?.resetAllFilters()
@@ -2503,8 +2581,14 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         findViewById<View>(R.id.tabBtnInfo).setOnClickListener { showTab(HomeTab.INFO) }
 
         // Info tab + merged Tools
-        findViewById<View>(R.id.btnInfoDisconnect).setOnClickListener { switchToSelector() }
-        infoGpsCard.setOnClickListener {
+        findViewById<View>(R.id.btnInfoDisconnect).setOnClickListener { switchToHome() }
+        infoGpsBtn.setOnClickListener {
+            if (GpsSyncState.locked) {
+                logLine("GPS sync: stop requested (Info tab button).")
+                GpsService.stop(this)
+                renderInfoGpsButton()
+                return@setOnClickListener
+            }
             val mac = currentAddress ?: return@setOnClickListener
             val msg = if (downloadRunning)
                 "Switching to GPS Sync will stop your active download and close the Wi-Fi gallery."
@@ -2525,24 +2609,10 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
             val row = camRows.firstOrNull { it.mac == mac && it.device != null }
                 ?: discovered[mac]?.let { c -> CamRow(c.device.address, c.name, c.model, true, true, c.device) }
             if (row == null) {
-                toast("Disconnect to Choose Mode to start RTMP livestream")
+                toast("Disconnect to start RTMP livestream")
                 return@setOnClickListener
             }
             onCamRowLivestream(row)
-        }
-        infoLogsCard.setOnClickListener {
-            val prefs = getSharedPreferences("osmosis", MODE_PRIVATE)
-            val next = !prefs.getBoolean("save_logs", false)
-            prefs.edit().putBoolean("save_logs", next).apply()
-            if (next) {
-                startFileLogging()
-                toast("Diagnostic logging on")
-            } else {
-                val saved = FileLog.currentFile()
-                stopFileLogging()
-                if (saved != null && saved.exists() && saved.length() > 0) offerToShareLogs(saved)
-            }
-            renderInfoLogsToggle()
         }
     }
 
@@ -2777,14 +2847,174 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener, GattClient.Liste
         pm.show()
     }
 
+    private fun wireHomeScreen() {
+        findViewById<View>(R.id.btnHomeSettings).setOnClickListener {
+            startActivity(android.content.Intent(this, SettingsActivity::class.java))
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+        }
+
+        val slides = listOf(
+            HomeFeatureSlide(R.drawable.ic_download, "Fast Transfer", "Browse, preview & download full-res clips over local Wi-Fi."),
+            HomeFeatureSlide(R.drawable.ic_lucide_radio, "GPS Sync & RTMP Stream", "Stream phone GPS via Bluetooth or go live over your hotspot."),
+            HomeFeatureSlide(R.drawable.ic_lucide_shield, "100% Private & Local", "No cloud uploads, no tracking, zero account required."),
+            HomeFeatureSlide(R.drawable.ic_lucide_sliders, "Filters & Sorting", "Organize by date, size, type, or favorites in an instant."),
+            HomeFeatureSlide(R.drawable.ic_lucide_layers, "More Features", "Frame capture, lossless clip trimming, and dark-first design.")
+        )
+        homeFeaturePager.adapter = HomeFeatureAdapter(slides) {
+            homeFeaturePager.setCurrentItem((homeFeaturePager.currentItem + 1) % slides.size, true)
+        }
+        buildHomeDots(slides.size, 0)
+        homeFeaturePager.registerOnPageChangeCallback(object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                buildHomeDots(slides.size, position)
+                main.removeCallbacks(homeSlideRunnable)
+                if (homeGroup.visibility == View.VISIBLE) main.postDelayed(homeSlideRunnable, 3500L)
+            }
+        })
+        main.removeCallbacks(homeSlideRunnable)
+        main.postDelayed(homeSlideRunnable, 3500L)
+
+        // Clickable 2-line Terms & Privacy Policy links
+        val legalView = findViewById<TextView>(R.id.homeLegalLine)
+        val full = "By continuing, you agree to the\nTerms & Privacy Policy"
+        val ss = android.text.SpannableString(full)
+        fun spanLink(word: String, url: String) {
+            val s = full.indexOf(word)
+            if (s < 0) return
+            ss.setSpan(object : android.text.style.ClickableSpan() {
+                override fun onClick(widget: View) {
+                    runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                }
+                override fun updateDrawState(ds: android.text.TextPaint) {
+                    ds.color = ContextCompat.getColor(this@MainActivity, R.color.osmo_ink)
+                    ds.isUnderlineText = true
+                }
+            }, s, s + word.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        spanLink("Terms", SettingsActivity.TERMS_URL)
+        spanLink("Privacy Policy", SettingsActivity.PRIVACY_URL)
+        legalView.text = ss
+        legalView.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        legalView.highlightColor = android.graphics.Color.TRANSPARENT
+
+        findDeviceSheet = FindDeviceSheetController(
+            context = this,
+            isBtOn = { isBtEnabled() },
+            isWifiOn = { isWifiEnabled() },
+            hasPerms = { hasNearbyPerms() },
+            onFixBt = { promptEnableBluetooth(select = false, pick = null) },
+            onFixWifi = { runCatching { startActivity(android.content.Intent(android.provider.Settings.Panel.ACTION_WIFI)) } },
+            onFixPerms = {
+                val missing = requiredPerms().filter {
+                    ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+                }
+                if (missing.isNotEmpty()) ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_SETUP_PERMS)
+            },
+            getNearbyDevices = {
+                camRows.filter { it.inRange }.map { r ->
+                    val rssi = discovered[r.mac]?.rssi ?: -65
+                    SheetDevice(r.mac, r.model.name, r.name ?: r.mac, rssi)
+                }
+            },
+            onRefresh = {
+                startCameraScan(select = false)
+                toast("Refreshing nearby devices…")
+            },
+            onOpenAllDevices = {
+                homeGroup.visibility = View.GONE
+                setupGroup.visibility = View.GONE
+                gridGroup.visibility = View.GONE
+                selectorGroup.visibility = View.VISIBLE
+                startCameraScan(select = true)
+            },
+            onPickDevice = { dev ->
+                val row = camRows.firstOrNull { it.mac == dev.mac && it.inRange }
+                if (row != null) {
+                    onCamRowClick(row)
+                } else {
+                    toast("Camera went out of range — please refresh")
+                }
+            }
+        )
+
+        findViewById<View>(R.id.btnFindMyDevice).setOnClickListener {
+            if (isSetupReady()) startCameraScan(select = false)
+            findDeviceSheet?.show()
+        }
+    }
+
+    private fun buildHomeDots(count: Int, active: Int) {
+        homeSliderDots.removeAllViews()
+        val d = resources.displayMetrics.density
+        for (i in 0 until count) {
+            val isAct = i == active
+            val dot = View(this).apply {
+                setBackgroundResource(if (isAct) R.drawable.bg_dot_active else R.drawable.bg_dot_inactive)
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ((if (isAct) 18 else 6) * d).toInt(),
+                    (6 * d).toInt()
+                ).apply {
+                    marginStart = if (i == 0) 0 else (6 * d).toInt()
+                }
+                setOnClickListener { homeFeaturePager.setCurrentItem(i, true) }
+            }
+            homeSliderDots.addView(dot)
+        }
+    }
+
+    private fun switchToHome(force: Boolean = false) {
+        if (!force && downloadRunning) {
+            AlertDialog.Builder(this)
+                .setTitle("Stop active download?")
+                .setMessage("Disconnecting from the camera will cancel your active download. Finished files stay saved on your phone.")
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton("Disconnect") { _, _ ->
+                    cancelDownloadRequested = true
+                    dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
+                    switchToHome(force = true)
+                }
+                .show()
+            return
+        }
+        if (downloadRunning || dev.konraditurbe.osmosis.net.DownloadBridge.running) {
+            cancelDownloadRequested = true
+            dev.konraditurbe.osmosis.net.DownloadService.cancel(this)
+        }
+        teardownOffload()
+        activeTab = HomeTab.GALLERY
+        selectorGroup.visibility = View.GONE
+        setupGroup.visibility = View.GONE
+        gridGroup.visibility = View.GONE
+        homeGroup.visibility = View.VISIBLE
+        homeGroup.alpha = 1f
+        homeGroup.translationX = 0f
+        main.removeCallbacks(homeSlideRunnable)
+        main.postDelayed(homeSlideRunnable, 3500L)
+        renderInfoGpsButton()
+    }
+
+    private fun maybeHaptic(v: View) {
+        if (getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE)
+                .getBoolean(SettingsActivity.KEY_HAPTIC_FEEDBACK, true)
+        ) {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    private fun renderInfoGpsButton() {
+        val active = GpsSyncState.locked
+        infoGpsDesc.setText(if (active) R.string.gps_streaming_sub else R.string.tools_gps_desc)
+        infoGpsBtn.setBackgroundResource(if (active) R.drawable.bg_btn_log_stop else R.drawable.bg_btn_tonal_sm)
+        val fg = ContextCompat.getColor(this, if (active) R.color.osmo_danger else R.color.osmo_ink)
+        infoGpsBtnIcon.setImageResource(if (active) R.drawable.ic_lucide_stop else R.drawable.ic_lucide_play)
+        infoGpsBtnIcon.setColorFilter(fg)
+        infoGpsBtnText.setText(if (active) R.string.btn_stop else R.string.btn_start)
+        infoGpsBtnText.setTextColor(fg)
+    }
+
     private fun renderInfoLogsToggle() {
-        val on = getSharedPreferences("osmosis", MODE_PRIVATE).getBoolean("save_logs", false)
-        infoLogsSwitch.isChecked = on
-        infoLogsDesc.setText(if (on) R.string.logs_on_desc else R.string.logs_off_desc)
-        val track = ContextCompat.getColor(this, if (on) R.color.osmo_accent else R.color.osmo_track)
-        val thumb = ContextCompat.getColor(this, if (on) R.color.osmo_on_accent else R.color.osmo_ink)
-        infoLogsSwitch.trackTintList = android.content.res.ColorStateList.valueOf(track)
-        infoLogsSwitch.thumbTintList = android.content.res.ColorStateList.valueOf(thumb)
+        renderInfoGpsButton()
     }
 
     @Suppress("DEPRECATION")

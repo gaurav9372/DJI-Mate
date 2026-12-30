@@ -1,0 +1,442 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/osmo_bar_bg"
+    android:orientation="vertical"
+    android:paddingHorizontal="18dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="22dp">
+
+    <!-- Drag handle (no close X button — swipe down to dismiss) -->
+    <View
+        android:layout_width="38dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="16dp"
+        android:background="@color/osmo_track" />
+
+    <!-- ===== MODE A: QUICK SETUP ===== -->
+    <LinearLayout
+        android:id="@+id/fdSetupSection"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/quick_setup_title"
+            android:textColor="@color/osmo_ink"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/quick_setup_sub"
+            android:textColor="@color/osmo_muted"
+            android:textSize="12.5sp" />
+
+        <!-- Bluetooth row -->
+        <LinearLayout
+            android:id="@+id/fdBtRow"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_card_neutral"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="@drawable/card_ripple"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="12dp">
+
+            <FrameLayout
+                android:layout_width="52dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_slab_online">
+
+                <ImageView
+                    android:id="@+id/fdBtIcon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_lucide_bluetooth"
+                    app:tint="@color/osmo_ink" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/setup_bt_title"
+                    android:textColor="@color/osmo_ink"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/fdBtDesc"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:text="@string/setup_bt_off"
+                    android:textColor="@color/osmo_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/fdBtPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_amber"
+                android:paddingHorizontal="11dp"
+                android:paddingVertical="5dp"
+                android:text="@string/turn_on"
+                android:textColor="@color/osmo_on_accent"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Wi-Fi row -->
+        <LinearLayout
+            android:id="@+id/fdWifiRow"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card_neutral"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="@drawable/card_ripple"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="12dp">
+
+            <FrameLayout
+                android:layout_width="52dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_slab_online">
+
+                <ImageView
+                    android:id="@+id/fdWifiIcon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_lucide_wifi"
+                    app:tint="@color/osmo_ink" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/setup_wifi_title"
+                    android:textColor="@color/osmo_ink"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/fdWifiDesc"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:text="@string/setup_wifi_off"
+                    android:textColor="@color/osmo_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/fdWifiPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_amber"
+                android:paddingHorizontal="11dp"
+                android:paddingVertical="5dp"
+                android:text="@string/turn_on"
+                android:textColor="@color/osmo_on_accent"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Permissions row -->
+        <LinearLayout
+            android:id="@+id/fdPermsRow"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card_neutral"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="@drawable/card_ripple"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="12dp">
+
+            <FrameLayout
+                android:layout_width="52dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_slab_online">
+
+                <ImageView
+                    android:id="@+id/fdPermsIcon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_lucide_key_round"
+                    app:tint="@color/osmo_ink" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/setup_perms_title"
+                    android:textColor="@color/osmo_ink"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/fdPermsDesc"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:text="@string/setup_perms_off"
+                    android:textColor="@color/osmo_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/fdPermsPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_amber"
+                android:paddingHorizontal="11dp"
+                android:paddingVertical="5dp"
+                android:text="@string/setup_pill_allow"
+                android:textColor="@color/osmo_on_accent"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/fdBtnContinue"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="16dp"
+            android:enabled="false"
+            android:text="@string/setup_continue"
+            android:textAllCaps="false"
+            android:textColor="@color/osmo_on_accent"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/osmo_accent"
+            app:cornerRadius="6dp" />
+    </LinearLayout>
+
+    <!-- ===== MODE B: CHOOSE DEVICE (discovered in-range only) ===== -->
+    <LinearLayout
+        android:id="@+id/fdDevicesSection"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/choose_device"
+                    android:textColor="@color/osmo_ink"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
+                        android:background="@drawable/status_dot" />
+
+                    <TextView
+                        android:id="@+id/fdStatusText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/auto_scanning"
+                        android:textColor="@color/osmo_muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/fdBtnAllDevices"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_btn_tonal_sm"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="11dp"
+                android:text="@string/all_devices"
+                android:textColor="@color/osmo_ink"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/fdBtnRefresh"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/card_ripple"
+                android:contentDescription="@string/cd_refresh_devices"
+                android:src="@drawable/ic_lucide_refresh"
+                app:tint="@color/osmo_ink" />
+        </LinearLayout>
+
+        <!-- Single-device centered card with 5-segment circular signal ring -->
+        <LinearLayout
+            android:id="@+id/fdSingleCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card_neutral"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="24dp"
+            android:paddingBottom="18dp"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:layout_width="96dp"
+                android:layout_height="96dp">
+
+                <dev.konraditurbe.osmosis.ui.SegmentedSignalRingView
+                    android:id="@+id/fdSingleRing"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <FrameLayout
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_badge_circle_dark">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_lucide_camera"
+                        app:tint="@color/osmo_ink" />
+                </FrameLayout>
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/fdSingleModel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:textColor="@color/osmo_ink"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/fdSingleSsid"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:gravity="center"
+                android:textColor="@color/osmo_muted"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/fdSingleChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_pill_green"
+                android:paddingHorizontal="11dp"
+                android:paddingVertical="4dp"
+                android:textColor="@color/osmo_green"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/fdSingleConnect"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="18dp"
+                android:text="@string/connect"
+                android:textAllCaps="false"
+                android:textColor="@color/osmo_on_accent"
+                android:textSize="14.5sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/osmo_accent"
+                app:cornerRadius="6dp" />
+        </LinearLayout>
+
+        <!-- Multi-device Flush-Slab list (2+ devices) -->
+        <LinearLayout
+            android:id="@+id/fdMultiList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone" />
+
+        <!-- Empty state (0 in-range devices) -->
+        <TextView
+            android:id="@+id/fdEmptyText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card_neutral"
+            android:gravity="center"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="28dp"
+            android:text="@string/find_device_empty"
+            android:textColor="@color/osmo_muted"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

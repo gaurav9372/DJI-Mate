@@ -2,7 +2,10 @@ import { ic } from './icons.js';
 import { initialCameras, initialMedia, fmtDur, fmtSize } from './data.js';
 
 const state = {
-  screen: 'setup', // 'setup' | 'cameras' | 'device' | 'gallery' | 'preview'
+  screen: 'home', // 'home' | 'settings' | 'setup' | 'cameras' | 'device' | 'gallery' | 'preview'
+  homeSlideIdx: 0,
+  homeSlideTimer: null,
+  sheetSimOne: true,
   activeTab: 'gallery', // 'gallery' | 'queue' | 'tools' | 'info'
   bluetoothOn: false,
   wifiOn: false,
@@ -155,7 +158,7 @@ function toggleLogs(rerender) {
       </div>
     `);
     $('#btnCloseLogs').onclick = closeSheet;
-    $('#btnShareLogs').onclick = () => { closeSheet(); toast('Sharing dji-mate-log.txt.gz'); };
+    $('#btnShareLogs').onclick = () => { closeSheet(); toast('Sharing tessersync-log.txt.gz'); };
   } else {
     state.saveLogs = true;
     rerender();
@@ -245,7 +248,7 @@ function filteredMedia() {
     });
 }
 
-const STORAGE_KEY = 'dji_mate_proto_state';
+const STORAGE_KEY = 'tessersync_proto_state';
 
 function saveProtoState() {
   try {
@@ -273,7 +276,7 @@ function loadProtoState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const saved = JSON.parse(raw);
-    if (saved && ['setup', 'cameras', 'device', 'gallery', 'preview'].includes(saved.screen)) state.screen = saved.screen;
+    if (saved && ['home', 'settings', 'settings-general', 'settings-about', 'settings-contributors', 'settings-devices', 'settings-legal', 'legal', 'setup', 'cameras', 'gallery', 'preview'].includes(saved.screen)) state.screen = saved.screen;
     if (saved && ['gallery', 'queue', 'info'].includes(saved.activeTab)) state.activeTab = saved.activeTab;
     else if (saved && saved.activeTab === 'tools') state.activeTab = 'info';
     if (typeof saved.bluetoothOn === 'boolean') state.bluetoothOn = saved.bluetoothOn;
@@ -718,6 +721,830 @@ function closeSheet() {
 }
 $('#sheetBackdrop').addEventListener('click', (e) => { if (e.target.id === 'sheetBackdrop') closeSheet(); });
 
+/* ---------- Screen 00: Minimal Home Page + Settings ---------- */
+const HOME_SLIDES = [
+  {
+    title: 'Fast Transfer',
+    desc: 'Browse, preview & download full-res clips over local Wi-Fi.',
+    icon: () => ic.download('icon-sm'),
+  },
+  {
+    title: 'GPS Sync & RTMP Stream',
+    desc: 'Stream phone GPS via Bluetooth or go live over your hotspot.',
+    icon: () => ic.radio('icon-sm'),
+  },
+  {
+    title: '100% Private & Local',
+    desc: 'No account, no cloud uploads — direct camera-to-phone link.',
+    icon: () => ic.shieldAlert('icon-sm'),
+  },
+  {
+    title: 'Filters & Sorting',
+    desc: 'Filter by type, status, size, duration, or favorites in one tap.',
+    icon: () => ic.grid('icon-sm'),
+  },
+  {
+    title: 'More Features',
+    desc: 'Video trimming, frame capture, background downloads & more.',
+    icon: () => ic.wrench('icon-sm'),
+  },
+];
+
+function openFindDeviceSheet() {
+  const ready = state.bluetoothOn && state.wifiOn && state.permsGranted;
+  if (!ready) openSetupSheet();
+  else openDevicesSheet();
+}
+
+function openSetupSheet() {
+  const done = (state.bluetoothOn ? 1 : 0) + (state.wifiOn ? 1 : 0) + (state.permsGranted ? 1 : 0);
+  const ready = done === 3;
+  const row = (id, label, desc, on, icon) => `
+    <button class="sheet-setup-row${on ? ' ready' : ''}" id="${id}" type="button">
+      <div class="sheet-setup-icon">${icon}</div>
+      <div class="sheet-setup-text">
+        <strong>${label}</strong>
+        <span>${desc}</span>
+      </div>
+      <span class="pill ${on ? 'green' : 'amber'}">${on ? 'On' : 'Enable'}</span>
+    </button>
+  `;
+  openSheet(`
+    <div class="sheet-header-row">
+      <div>
+        <div class="sheet-title" style="margin:0">Quick Setup</div>
+        <div class="sheet-sub" style="margin:2px 0 0">${done} of 3 ready to connect</div>
+      </div>
+    </div>
+    <div class="sheet-setup-list">
+      ${row('shBt', 'Bluetooth', state.bluetoothOn ? 'Enabled — ready to discover' : 'Required to find nearby Osmo cameras', state.bluetoothOn, ic.bluetooth('icon-sm'))}
+      ${row('shWifi', 'Wi-Fi', state.wifiOn ? 'Enabled — ready for transfer' : 'Needed to browse & download footage', state.wifiOn, ic.wifi('icon-sm'))}
+      ${row('shPerm', 'Nearby Devices', state.permsGranted ? 'Granted — scanning allowed' : 'Allow Bluetooth & Wi-Fi permissions', state.permsGranted, ic.keyRound('icon-sm'))}
+    </div>
+    <button class="btn-primary" id="btnSheetSetupNext" type="button" style="width:100%;margin-top:12px" ${ready ? '' : 'disabled'}>
+      ${ready ? 'Continue to Devices →' : 'Enable all 3 to continue'}
+    </button>
+  `);
+  $('#shBt').onclick = () => { state.bluetoothOn = !state.bluetoothOn; saveProtoState(); openSetupSheet(); };
+  $('#shWifi').onclick = () => { state.wifiOn = !state.wifiOn; saveProtoState(); openSetupSheet(); };
+  $('#shPerm').onclick = () => { state.permsGranted = !state.permsGranted; saveProtoState(); openSetupSheet(); };
+  $('#btnSheetSetupNext').onclick = () => { if (ready) openDevicesSheet(); };
+}
+
+function openDevicesSheet() {
+  const allNearby = state.cameras.filter((c) => c.inRange);
+  const nearby = state.sheetSimOne ? allNearby.slice(0, 1) : allNearby;
+  const renderSingle = (c) => {
+    const rawLevel = typeof c.signalLevel === 'number' ? c.signalLevel : 3;
+    const ringsLit = Math.max(1, Math.min(5, rawLevel >= 4 ? 5 : rawLevel === 3 ? 4 : rawLevel === 2 ? 3 : rawLevel === 1 ? 2 : 1));
+    const status = ringsLit >= 4
+      ? { label: 'Strong signal', cls: 'green', color: '#3DD68C' }
+      : ringsLit === 3
+        ? { label: 'Good signal', cls: 'amber', color: '#FF9F2E' }
+        : { label: 'Weak signal', cls: 'red', color: '#FF5A5F' };
+    const cx = 48;
+    const cy = 48;
+    const r = 40;
+    const segArc = (idx) => {
+      const startDeg = -90 + idx * 72 + 9;
+      const endDeg = -90 + (idx + 1) * 72 - 9;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const x1 = (cx + r * Math.cos(toRad(startDeg))).toFixed(2);
+      const y1 = (cy + r * Math.sin(toRad(startDeg))).toFixed(2);
+      const x2 = (cx + r * Math.cos(toRad(endDeg))).toFixed(2);
+      const y2 = (cy + r * Math.sin(toRad(endDeg))).toFixed(2);
+      const stroke = idx < ringsLit ? status.color : 'rgba(255, 255, 255, 0.12)';
+      return `<path d="M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="4.5" stroke-linecap="round"/>`;
+    };
+    return `
+      <div class="sheet-cam-single">
+        <div class="sig-ring-wrap" aria-label="${status.label} (${ringsLit} of 5)">
+          <svg class="sig-ring-svg" viewBox="0 0 96 96" aria-hidden="true">
+            ${[0, 1, 2, 3, 4].map(segArc).join('')}
+          </svg>
+          <div class="sheet-cam-single-icon">${ic.camera()}</div>
+        </div>
+        <strong>${c.model}</strong>
+        <span class="sheet-cam-ssid">${c.ssid || c.name || ''}</span>
+        <span class="sig-chip ${status.cls}">${status.label}</span>
+        <button class="btn-primary" data-sh-cam="${c.id}" type="button" style="width:100%;margin-top:16px">
+          Connect
+        </button>
+      </div>
+    `;
+  };
+  const renderCard = (c) => `
+    <button class="sheet-cam-row" data-sh-cam="${c.id}" type="button">
+      <div class="sheet-cam-icon">${ic.camera('icon-sm')}</div>
+      <div class="sheet-cam-meta">
+        <strong>${c.model}</strong>
+        <span>${c.ssid || c.name || ''}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+        <div class="cam-signal">${ic.signalBars(c.inRange ? (c.signalLevel || 3) : 0)}</div>
+        <span style="color:var(--muted);display:flex">${ic.chevronRight('icon-sm')}</span>
+      </div>
+    </button>
+  `;
+  const bodyHtml = nearby.length === 1
+    ? renderSingle(nearby[0])
+    : nearby.length > 1
+      ? `<div class="sheet-cam-list">${nearby.map(renderCard).join('')}</div>`
+      : `<div class="sheet-cam-empty">Power on your Osmo camera nearby to connect.</div>`;
+
+  openSheet(`
+    <div class="sheet-header-row">
+      <div>
+        <div class="sheet-title" style="margin:0">Choose Device</div>
+        <div class="sheet-sub" style="margin:2px 0 0;display:flex;align-items:center;gap:6px">
+          <span style="width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block"></span>
+          <span>${nearby.length === 1 ? '1 device found' : nearby.length > 1 ? `${nearby.length} devices found` : 'Auto-scanning nearby…'}</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <button class="btn-tonal" id="btnAllDevicesPage" type="button" style="height:32px;padding:0 10px;font-size:12px">All Devices</button>
+        <button class="icon-btn" id="btnSheetRefresh" type="button" aria-label="Refresh">${ic.refresh('icon-sm')}</button>
+      </div>
+    </div>
+    ${bodyHtml}
+  `);
+  $('#btnSheetRefresh').onclick = () => { openDevicesSheet(); toast('Refreshing nearby devices…'); };
+  $('#btnAllDevicesPage').onclick = () => { closeSheet(); setScreen('cameras'); };
+  document.querySelectorAll('[data-sh-cam]').forEach((btn) => {
+    btn.onclick = () => {
+      const cam = state.cameras.find((c) => c.id === btn.dataset.shCam);
+      if (!cam) return;
+      openConnectionSheet(cam);
+    };
+  });
+}
+
+let homeDotsRaf = null;
+
+function startHomeDotGrid(canvas) {
+  if (!canvas) return;
+  if (homeDotsRaf) { cancelAnimationFrame(homeDotsRaf); homeDotsRaf = null; }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const spacing = 22;
+  const baseRadius = 1.45;
+  let width = 0;
+  let height = 0;
+  let clusters = [];
+  let lastSpawn = 0;
+
+  const resize = () => {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = rect.width || 390;
+    height = rect.height || 760;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+
+  const spawnCluster = (now) => {
+    const isAmber = Math.random() < 0.65;
+    clusters.push({
+      x: 24 + Math.random() * Math.max(40, width - 48),
+      y: 28 + Math.random() * Math.max(60, height - 56),
+      radius: 58 + Math.random() * 52,
+      start: now,
+      duration: 2800 + Math.random() * 1800,
+      amber: isAmber,
+      peak: isAmber ? 0.85 : 0.52,
+    });
+    if (clusters.length > 5) clusters.shift();
+  };
+
+  resize();
+  const now0 = performance.now();
+  spawnCluster(now0);
+  spawnCluster(now0 - 900);
+  lastSpawn = now0;
+
+  const tick = (now) => {
+    if (state.screen !== 'home' || !canvas.isConnected) {
+      homeDotsRaf = null;
+      return;
+    }
+    if (now - lastSpawn > 1150) {
+      spawnCluster(now);
+      lastSpawn = now;
+    }
+    clusters = clusters.filter((c) => now - c.start < c.duration);
+
+    ctx.clearRect(0, 0, width, height);
+
+    const offsetX = (width % spacing) / 2;
+    const offsetY = (height % spacing) / 2;
+
+    for (let y = offsetY; y <= height; y += spacing) {
+      for (let x = offsetX; x <= width; x += spacing) {
+        let amberGlow = 0;
+        let slateGlow = 0;
+
+        for (let i = 0; i < clusters.length; i++) {
+          const c = clusters[i];
+          const dx = x - c.x;
+          const dy = y - c.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist >= c.radius) continue;
+          const progress = (now - c.start) / c.duration;
+          const timeEnv = Math.sin(progress * Math.PI);
+          const falloff = 1 - dist / c.radius;
+          const strength = falloff * falloff * timeEnv * c.peak;
+          if (c.amber) {
+            if (strength > amberGlow) amberGlow = strength;
+          } else if (strength > slateGlow) {
+            slateGlow = strength;
+          }
+        }
+
+        const totalGlow = Math.min(1, amberGlow + slateGlow);
+        const r = baseRadius + totalGlow * 1.15;
+
+        if (amberGlow > 0.02 && amberGlow >= slateGlow) {
+          ctx.fillStyle = `rgba(255, 159, 46, ${(0.14 + amberGlow * 0.86).toFixed(3)})`;
+        } else if (slateGlow > 0.02) {
+          ctx.fillStyle = `rgba(182, 194, 210, ${(0.14 + slateGlow * 0.7).toFixed(3)})`;
+        } else {
+          ctx.fillStyle = 'rgba(154, 168, 186, 0.14)';
+        }
+
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    homeDotsRaf = requestAnimationFrame(tick);
+  };
+
+  homeDotsRaf = requestAnimationFrame(tick);
+}
+
+function updateHomeSlideUI() {
+  const el = $('#screen-home');
+  if (!el) return;
+  const idx = state.homeSlideIdx % HOME_SLIDES.length;
+  const slide = HOME_SLIDES[idx];
+  const body = $('#homeSlideBody');
+  if (body) {
+    body.innerHTML = `
+      <div class="home-slide-icon">${slide.icon()}</div>
+      <div class="home-slide-text">
+        <strong>${slide.title}</strong>
+        <span>${slide.desc}</span>
+      </div>
+    `;
+  }
+  el.querySelectorAll('.home-dot').forEach((dot, i) => {
+    dot.classList.toggle('active', i === idx);
+  });
+}
+
+function renderHome() {
+  const el = $('#screen-home');
+  if (!el) return;
+  if (!el.querySelector('.home-dot-canvas')) {
+    el.innerHTML = `
+      <div class="home-body">
+        <canvas class="home-dot-canvas" id="homeDotCanvas" aria-hidden="true"></canvas>
+        <button class="icon-btn home-settings-fab" id="btnHomeSettings" aria-label="Settings">${ic.settings()}</button>
+        <div class="home-hero">
+          <div class="home-header-block">
+            <div class="home-title">TesserSync</div>
+            <div class="home-subtitle">Your fast, lightweight companion for DJI cameras.</div>
+          </div>
+          <div class="home-slider-wrap">
+            <div class="home-slide home-slide-tall" id="homeSlideCard">
+              <div class="home-slide-body" id="homeSlideBody"></div>
+              <div class="home-dots" role="tablist" aria-label="App features">
+                ${HOME_SLIDES.map((_, i) => `
+                  <button class="home-dot" data-slide="${i}" type="button" aria-label="Feature ${i + 1}"></button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="home-cta-area">
+          <button class="btn-primary home-cta-btn" id="btnFindMyDevice" type="button">
+            ${ic.search('icon-sm')}
+            <span>Find My Device</span>
+          </button>
+          <div class="home-legal-line">
+            By continuing, you agree to the<br />
+            <button class="home-legal-link" id="btnHomeTerms" type="button">Terms</button>
+            &amp;
+            <button class="home-legal-link" id="btnHomePrivacy" type="button">Privacy Policy</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    $('#btnHomeSettings').onclick = () => setScreen('settings');
+    $('#btnFindMyDevice').onclick = () => openFindDeviceSheet();
+    $('#btnHomeTerms').onclick = () => openExternalLegal('terms');
+    $('#btnHomePrivacy').onclick = () => openExternalLegal('privacy');
+    el.querySelectorAll('.home-dot').forEach((dot) => {
+      dot.onclick = (e) => {
+        e.stopPropagation();
+        state.homeSlideIdx = Number(dot.dataset.slide);
+        updateHomeSlideUI();
+      };
+    });
+    $('#homeSlideCard').onclick = () => {
+      state.homeSlideIdx = (state.homeSlideIdx + 1) % HOME_SLIDES.length;
+      updateHomeSlideUI();
+    };
+  }
+
+  updateHomeSlideUI();
+
+  if (state.screen === 'home' && !homeDotsRaf) {
+    startHomeDotGrid($('#homeDotCanvas'));
+  }
+
+  clearInterval(state.homeSlideTimer);
+  if (state.screen === 'home') {
+    state.homeSlideTimer = setInterval(() => {
+      if (state.screen !== 'home') { clearInterval(state.homeSlideTimer); return; }
+      state.homeSlideIdx = (state.homeSlideIdx + 1) % HOME_SLIDES.length;
+      updateHomeSlideUI();
+    }, 3500);
+  }
+}
+
+function openDefaultViewSheet() {
+  const opts = [
+    { key: 'grid', label: 'Grid view', desc: 'Visual thumbnail grid', icon: ic.grid },
+    { key: 'list', label: 'List view', desc: 'Compact rows with file info', icon: ic.list },
+  ];
+  openSheet(`
+    <div class="sheet-title">Default Gallery View</div>
+    <div class="sheet-sub" style="margin-bottom:14px">Choose how your camera media opens in the gallery.</div>
+    <div class="sheet-option-list">
+      ${opts.map((o) => {
+        const active = state.viewMode === o.key;
+        return `
+          <button class="sheet-option-row${active ? ' active' : ''}" data-view-opt="${o.key}" type="button">
+            <div class="sheet-option-icon">${o.icon('icon-sm')}</div>
+            <div class="sheet-option-text">
+              <strong>${o.label}</strong>
+              <span>${o.desc}</span>
+            </div>
+            <span class="sheet-option-check">${active ? ic.check('icon-sm') : ''}</span>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `);
+  document.querySelectorAll('[data-view-opt]').forEach((btn) => {
+    btn.onclick = () => {
+      state.viewMode = btn.dataset.viewOpt;
+      saveProtoState();
+      closeSheet();
+      renderSettings();
+      renderSettingsGeneral();
+      toast(`Default view set to ${state.viewMode === 'list' ? 'List' : 'Grid'}`);
+    };
+  });
+}
+
+function renderSettings() {
+  const el = $('#screen-settings');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="topbar home-topbar">
+      <button class="icon-btn" id="btnSettingsBack" aria-label="Back">${ic.arrowLeft()}</button>
+      <div class="topbar-title" style="flex:1;margin-left:4px">Settings</div>
+    </div>
+    <div class="tab-scroll">
+      <div>
+        <div class="settings-group-label">Settings</div>
+        <div class="settings-slab-list">
+          <button class="settings-slab-card" id="btnSetGeneral" type="button" style="cursor:pointer;font:inherit">
+            <div class="settings-slab-icon">${ic.sliders('icon-sm')}</div>
+            <div class="settings-slab-meta">
+              <strong>General Settings</strong>
+              <span>Default gallery view</span>
+            </div>
+            <span class="settings-slab-right">${ic.chevronRight('icon-sm')}</span>
+          </button>
+          <div class="settings-slab-card">
+            <div class="settings-slab-icon">${ic.fileText('icon-sm')}</div>
+            <div class="settings-slab-meta">
+              <strong>Diagnostic Logs</strong>
+              <span>${state.saveLogs ? 'Recording session logs' : 'Tap Start to record logs'}</span>
+            </div>
+            <button class="btn-tonal btn-log-toggle${state.saveLogs ? ' recording' : ''}" id="btnSetLogs" type="button">
+              ${state.saveLogs ? `${ic.stop('icon-xs')}<span>Stop</span>` : `${ic.play('icon-xs')}<span>Start</span>`}
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-group-label">About</div>
+        <div class="settings-slab-list">
+          <button class="settings-slab-card" id="btnSetAbout" type="button" style="cursor:pointer;font:inherit">
+            <div class="settings-slab-icon">${ic.info('icon-sm')}</div>
+            <div class="settings-slab-meta">
+              <strong>About App</strong>
+              <span>Version 1.6.1-rc2</span>
+            </div>
+            <span class="settings-slab-right">${ic.chevronRight('icon-sm')}</span>
+          </button>
+          <button class="settings-slab-card" id="btnSetDevices" type="button" style="cursor:pointer;font:inherit">
+            <div class="settings-slab-icon">${ic.camera('icon-sm')}</div>
+            <div class="settings-slab-meta">
+              <strong>Supported Devices</strong>
+              <span>Compatible cameras &amp; drones</span>
+            </div>
+            <span class="settings-slab-right">${ic.chevronRight('icon-sm')}</span>
+          </button>
+          <button class="settings-slab-card" id="btnSetLegal" type="button" style="cursor:pointer;font:inherit">
+            <div class="settings-slab-icon">${ic.shield('icon-sm')}</div>
+            <div class="settings-slab-meta">
+              <strong>Privacy &amp; Legal</strong>
+              <span>Policies, terms &amp; licenses</span>
+            </div>
+            <span class="settings-slab-right">${ic.chevronRight('icon-sm')}</span>
+          </button>
+        </div>
+
+        <div class="settings-group-label">Creator</div>
+        <div class="settings-slab-list">
+          <a class="settings-slab-card" href="https://solidbilla.com/about/" target="_blank" rel="noopener noreferrer">
+            <div class="settings-slab-icon">${ic.user('icon-sm')}</div>
+            <div class="settings-slab-meta">
+              <strong>About Me</strong>
+              <span>Learn more about me</span>
+            </div>
+            <span class="settings-slab-right">${ic.externalLink('icon-sm')}</span>
+          </a>
+          <a class="settings-slab-card" href="https://solidbilla.com/foundry/" target="_blank" rel="noopener noreferrer">
+            <div class="settings-slab-icon">${ic.layers('icon-sm')}</div>
+            <div class="settings-slab-meta">
+              <strong>Other Apps</strong>
+              <span>Browse all my projects</span>
+            </div>
+            <span class="settings-slab-right">${ic.externalLink('icon-sm')}</span>
+          </a>
+          <a class="settings-slab-card" href="https://ko-fi.com/shreyanshgaurav" target="_blank" rel="noopener noreferrer">
+            <div class="settings-slab-icon">${ic.coffee('icon-sm')}</div>
+            <div class="settings-slab-meta">
+              <strong>Buy me a Ko-fi</strong>
+              <span>Support TesserSync development</span>
+            </div>
+            <span class="settings-slab-right">${ic.externalLink('icon-sm')}</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  `;
+  $('#btnSettingsBack').onclick = () => setScreen('home');
+  $('#btnSetGeneral').onclick = () => setScreen('settings-general');
+  $('#btnSetAbout').onclick = () => setScreen('settings-about');
+  $('#btnSetDevices').onclick = () => setScreen('settings-devices');
+  $('#btnSetLegal').onclick = () => setScreen('settings-legal');
+  $('#btnSetLogs').onclick = () => toggleLogs(renderSettings);
+}
+
+function renderSettingsGeneral() {
+  const el = $('#screen-settings-general');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="topbar home-topbar">
+      <button class="icon-btn" id="btnGenBack" aria-label="Back">${ic.arrowLeft()}</button>
+      <div class="topbar-title" style="flex:1;margin-left:4px">General Settings</div>
+    </div>
+    <div class="tab-scroll">
+      <div>
+        <div class="settings-group-label">Gallery</div>
+        <div class="settings-card">
+          <button class="settings-row settings-row-btn" id="btnSetDefaultView" type="button">
+            <div><strong>Default Gallery View</strong></div>
+            <span class="settings-row-right">
+              <span class="settings-row-val">${state.viewMode === 'list' ? 'List' : 'Grid'}</span>
+              ${ic.chevronRight('icon-sm')}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+  $('#btnGenBack').onclick = () => setScreen('settings');
+  $('#btnSetDefaultView').onclick = () => openDefaultViewSheet();
+}
+
+function renderSettingsAbout() {
+  const el = $('#screen-settings-about');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="topbar home-topbar">
+      <button class="icon-btn" id="btnAboutBack" aria-label="Back">${ic.arrowLeft()}</button>
+      <div class="topbar-title" style="flex:1;margin-left:4px">About App</div>
+    </div>
+    <div class="tab-scroll about-scroll">
+      <div class="about-hero">
+        <div class="about-logo-badge" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+            <rect x="6" y="13" width="36" height="24" rx="5" fill="#171A1F" stroke="#FF9F2E" stroke-width="2.2"/>
+            <circle cx="24" cy="25" r="7" stroke="#F0F3F6" stroke-width="2.2"/>
+            <circle cx="24" cy="25" r="2.8" fill="#FF9F2E"/>
+            <circle cx="36" cy="19" r="1.8" fill="#FF9F2E"/>
+            <path d="M16 13l2.2-3.5h11.6L32 13" stroke="#FF9F2E" stroke-width="2.2" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="about-app-name">TesserSync</div>
+        <span class="about-version-pill">Version 1.6.1-rc2</span>
+        <div class="about-req-line">Android 10+ · Bluetooth LE · Local Wi-Fi (192.168.2.1)</div>
+      </div>
+
+      <div class="about-card">
+        <div class="about-card-title">Why TesserSync?</div>
+        <p class="about-card-text">
+          TesserSync is built to give DJI camera owners a better UI and experience, faster local Wi-Fi transfer speeds, and a smaller, clutter-free app — with no cloud account required.
+        </p>
+      </div>
+
+      <div class="settings-group-label" style="margin-top:16px">Source &amp; Credits</div>
+      <div class="settings-slab-list">
+        <a class="settings-slab-card" href="https://github.com/gaurav9372/TesserSync" target="_blank" rel="noopener noreferrer">
+          <div class="settings-slab-icon">${ic.layers('icon-sm')}</div>
+          <div class="settings-slab-meta">
+            <strong>TesserSync on GitHub</strong>
+            <span>gaurav9372/TesserSync</span>
+          </div>
+          <span class="settings-slab-right">${ic.externalLink('icon-sm')}</span>
+        </a>
+        <a class="settings-slab-card" href="https://github.com/KonradIT/osmosis" target="_blank" rel="noopener noreferrer">
+          <div class="settings-slab-icon">${ic.heart('icon-sm')}</div>
+          <div class="settings-slab-meta">
+            <strong>Forked from osmosis</strong>
+            <span>KonradIT/osmosis (MIT License)</span>
+          </div>
+          <span class="settings-slab-right">${ic.externalLink('icon-sm')}</span>
+        </a>
+        <button class="settings-slab-card" id="btnAboutContributors" type="button" style="cursor:pointer;font:inherit">
+          <div class="settings-slab-icon">${ic.user('icon-sm')}</div>
+          <div class="settings-slab-meta">
+            <strong>Contributors &amp; Credits</strong>
+            <span>People &amp; projects behind it</span>
+          </div>
+          <span class="settings-slab-right">${ic.chevronRight('icon-sm')}</span>
+        </button>
+      </div>
+    </div>
+  `;
+  $('#btnAboutBack').onclick = () => setScreen('settings');
+  $('#btnAboutContributors').onclick = () => setScreen('settings-contributors');
+}
+
+function renderSettingsContributors() {
+  const el = $('#screen-settings-contributors');
+  if (!el) return;
+  const linkRow = (name, role, url) => `
+    <a class="settings-row settings-row-btn" href="${url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
+      <div><strong>${name}</strong><span>${role}</span></div>
+      <span class="settings-row-right">${ic.externalLink('icon-sm')}</span>
+    </a>
+  `;
+  const textRow = (name, role) => `
+    <div class="settings-row">
+      <div><strong>${name}</strong><span>${role}</span></div>
+    </div>
+  `;
+  const maintainers = [
+    { name: 'Shreyansh Gaurav', role: 'TesserSync maintainer & redesign', url: 'https://github.com/gaurav9372/TesserSync' },
+    { name: 'KonradIT', role: 'Creator of osmosis (upstream MIT repo)', url: 'https://github.com/KonradIT/osmosis' },
+  ];
+  const reCredits = [
+    { name: 'o-gs (DJI OGs)', role: 'Original DUML reverse engineering', url: 'https://github.com/o-gs' },
+    { name: 'dimadesu/dji-remote', role: 'DjiCrc implementation', url: 'https://github.com/dimadesu/dji-remote' },
+    { name: 'xaionaro-go/djictl', role: 'RTMP livestream commands', url: 'https://github.com/xaionaro-go/djictl' },
+    { name: 'dji-sdk/Osmo-GPS-Controller-Demo', role: 'R-SDK accessory & GPS Sync reference', url: 'https://github.com/dji-sdk/Osmo-GPS-Controller-Demo' },
+    { name: 'SemiConscious/osmo-download', role: 'Protocol research', url: 'https://github.com/SemiConscious/osmo-download' },
+    { name: 'sniffingpickles/DJI-Wifi-Connect', role: 'Wi-Fi connection research', url: 'https://github.com/sniffingpickles/DJI-Wifi-Connect' },
+    { name: 'yigitkonur/lib-osmo-ble', role: 'BLE protocol research', url: 'https://github.com/yigitkonur/lib-osmo-ble' },
+    { name: 'samuelsadok/dji_protocol', role: 'Protocol research', url: 'https://github.com/samuelsadok/dji_protocol' },
+    { name: 'xaionaro/reverse-engineering-dji', role: 'Reverse engineering notes', url: 'https://github.com/xaionaro/reverse-engineering-dji' },
+  ];
+  const codeContributors = [
+    { name: '@helemazuba-boop', role: 'Upstream osmosis contributor', url: 'https://github.com/helemazuba-boop' },
+    { name: '@balazstanka', role: 'Upstream osmosis contributor', url: 'https://github.com/balazstanka' },
+    { name: '@ImaginaryResources', role: 'Upstream osmosis contributor', url: 'https://github.com/ImaginaryResources' },
+    { name: '@MrYogurt', role: 'Upstream osmosis contributor', url: 'https://github.com/MrYogurt' },
+    { name: '@aveao', role: 'Upstream osmosis contributor · Action 4', url: 'https://github.com/aveao' },
+  ];
+  const testers = [
+    { name: 'Rhoenschrat', role: 'Early hardware tester', url: 'https://www.rhoenschrat.de/' },
+    { name: 'Juan Irache', role: 'Early hardware tester', url: 'https://github.com/JuanIrache' },
+    { name: 'GetHypoxic', role: 'Early hardware tester', url: 'https://gethypoxic.com/' },
+    { name: '@aveao', role: 'Osmo Action 4 verification', url: 'https://github.com/aveao' },
+    { name: '@qdt2k2', role: 'Osmo Action 1 testing', url: 'https://github.com/qdt2k2' },
+    { name: '@matthewgrzegorczyk', role: 'Osmo Action 1 testing', url: 'https://github.com/matthewgrzegorczyk' },
+  ];
+  el.innerHTML = `
+    <div class="topbar home-topbar">
+      <button class="icon-btn" id="btnContribBack" aria-label="Back">${ic.arrowLeft()}</button>
+      <div class="topbar-title" style="flex:1;margin-left:4px">Contributors &amp; Credits</div>
+    </div>
+    <div class="tab-scroll">
+      <div>
+        <div class="about-card" style="margin-bottom:14px">
+          <div class="about-card-title">Special Thanks</div>
+          <p class="about-card-text">
+            Huge thanks to <strong>KonradIT</strong> and all contributors of the original <strong>osmosis</strong> project for their incredible open-source work that made TesserSync possible.
+          </p>
+        </div>
+
+        <div class="settings-group-label">Maintainers</div>
+        <div class="settings-card">${maintainers.map((p) => linkRow(p.name, p.role, p.url)).join('')}</div>
+
+        <div class="settings-group-label">Upstream Code Contributors</div>
+        <div class="settings-card">${codeContributors.map((p) => linkRow(p.name, p.role, p.url)).join('')}</div>
+
+        <div class="settings-group-label">Reverse Engineering &amp; Protocol</div>
+        <div class="settings-card">${reCredits.map((p) => linkRow(p.name, p.role, p.url)).join('')}</div>
+
+        <div class="settings-group-label">Hardware Testers</div>
+        <div class="settings-card">${testers.map((p) => (p.url ? linkRow(p.name, p.role, p.url) : textRow(p.name, p.role))).join('')}</div>
+      </div>
+    </div>
+  `;
+  $('#btnContribBack').onclick = () => setScreen('settings-about');
+}
+
+function renderSettingsDevices() {
+  const el = $('#screen-settings-devices');
+  if (!el) return;
+  const verified = [
+    { name: 'Osmo Action 5 Pro', sub: 'Also Xtra Edge Pro' },
+    { name: 'Osmo Action 6', sub: 'Camera' },
+    { name: 'Osmo Action 4', sub: 'Camera' },
+    { name: 'Osmo Nano', sub: 'Camera' },
+    { name: 'Osmo Pocket 3', sub: 'Also Xtra Muse' },
+    { name: 'Osmo Pocket 4 / 4 Pro', sub: 'Camera' },
+    { name: 'DJI Mavic 3', sub: 'QuickTransfer drone' },
+  ];
+  const progress = [
+    { name: 'Osmo Action 2 / 3', sub: 'Camera' },
+    { name: 'DJI Neo 2', sub: 'QuickTransfer drone' },
+    { name: 'DJI Mini 3', sub: 'QuickTransfer drone' },
+  ];
+  const notes = [
+    { name: 'Xtra Atto / Edge', sub: 'Should work', badge: 'Untested' },
+    { name: 'Osmo 360', sub: 'Needs Mimo for 360° rendering', badge: 'Unplanned' },
+    { name: 'Osmo Action 1', sub: 'Uses a different offload protocol', badge: 'Separate' },
+  ];
+  const row = (d, label, cls) => `
+    <div class="settings-row">
+      <div><strong>${d.name}</strong><span>${d.sub}</span></div>
+      <span class="dev-badge ${cls}">${d.badge || label}</span>
+    </div>
+  `;
+  el.innerHTML = `
+    <div class="topbar home-topbar">
+      <button class="icon-btn" id="btnDevicesBack" aria-label="Back">${ic.arrowLeft()}</button>
+      <div class="topbar-title" style="flex:1;margin-left:4px">Supported Devices</div>
+    </div>
+    <div class="tab-scroll">
+      <div>
+        <div class="settings-group-label">Verified on Hardware</div>
+        <div class="settings-card">${verified.map((d) => row(d, 'Verified', 'green')).join('')}</div>
+
+        <div class="settings-group-label">In Progress</div>
+        <div class="settings-card">${progress.map((d) => row(d, 'Started', 'amber')).join('')}</div>
+
+        <div class="settings-group-label">Untested &amp; Notes</div>
+        <div class="settings-card">${notes.map((d) => row(d, 'Note', 'muted')).join('')}</div>
+
+        <div class="about-card" style="margin-bottom:16px">
+          <div class="about-card-title">Xtra Rebadges</div>
+          <p class="about-card-text">
+            Edge Pro = Action 5 Pro · Atto = Nano · Edge = Action 4 · Muse = Pocket 3.
+          </p>
+        </div>
+      </div>
+    </div>
+  `;
+  $('#btnDevicesBack').onclick = () => setScreen('settings');
+}
+
+function renderSettingsLegal() {
+  const el = $('#screen-settings-legal');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="topbar home-topbar">
+      <button class="icon-btn" id="btnPrivLegalBack" aria-label="Back">${ic.arrowLeft()}</button>
+      <div class="topbar-title" style="flex:1;margin-left:4px">Privacy &amp; Legal</div>
+    </div>
+    <div class="tab-scroll">
+      <div>
+        <div class="settings-card">
+          <button class="settings-row settings-row-btn" id="btnLegalPrivacy" type="button">
+            <div><strong>Privacy Policy</strong><span>Opens online policy page</span></div>
+            <span class="settings-row-right">${ic.externalLink('icon-sm')}</span>
+          </button>
+          <button class="settings-row settings-row-btn" id="btnLegalTerms" type="button">
+            <div><strong>Terms &amp; Disclaimer</strong><span>Opens online terms page</span></div>
+            <span class="settings-row-right">${ic.externalLink('icon-sm')}</span>
+          </button>
+          <button class="settings-row settings-row-btn" id="btnLegalLicenses" type="button">
+            <div><strong>Open Source Licenses</strong><span>Offline credits &amp; attributions</span></div>
+            <span class="settings-row-right">${ic.chevronRight('icon-sm')}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+  $('#btnPrivLegalBack').onclick = () => setScreen('settings');
+  $('#btnLegalPrivacy').onclick = () => openExternalLegal('privacy');
+  $('#btnLegalTerms').onclick = () => openExternalLegal('terms');
+  $('#btnLegalLicenses').onclick = () => openLegalDoc('licenses', 'settings-legal');
+}
+
+const LEGAL_URLS = {
+  privacy: 'https://tessersync.vercel.app/privacy',
+  terms: 'https://tessersync.vercel.app/terms',
+};
+
+function openExternalLegal(docKey) {
+  const label = docKey === 'privacy' ? 'Privacy Policy' : 'Terms & Disclaimer';
+  toast(`Opens ${label} on website (Vercel/Netlify URL TBD)`);
+}
+
+const LEGAL_DOCS = {
+  licenses: {
+    title: 'Open Source Licenses',
+    updated: 'December 30, 2026',
+    sections: [
+      {
+        h: 'KonradIT / osmosis (MIT License)',
+        p: 'TesserSync is a redesigned fork based on the open-source osmosis project by KonradIT. Original copyright and MIT License terms apply to inherited protocol and codebase components.',
+      },
+      {
+        h: 'Protocol & Reverse-Engineering Credits',
+        list: [
+          'o-gs (DJI OGs) — Original DUML reverse engineering',
+          'dimadesu/dji-remote — DjiCrc implementation',
+          'xaionaro-go/djictl — RTMP livestream commands',
+          'dji-sdk/Osmo-GPS-Controller-Demo — GPS Sync protocol',
+          'SemiConscious/osmo-download · sniffingpickles/DJI-Wifi-Connect',
+          'yigitkonur/lib-osmo-ble · samuelsadok/dji_protocol · xaionaro/reverse-engineering-dji',
+        ],
+      },
+      {
+        h: 'UI & Media Libraries',
+        list: [
+          'AndroidX & Material Components — Apache License 2.0',
+          'Kotlin Coroutines — Apache License 2.0',
+          'OkHttp — Apache License 2.0',
+          'Coil — Apache License 2.0',
+          'Media3 / ExoPlayer — Apache License 2.0',
+          'Lucide Icons — ISC License',
+        ],
+      },
+      {
+        h: 'Full License Texts',
+        p: 'Full verbatim MIT and Apache 2.0 license texts will be bundled inside the Android APK assets.',
+      },
+    ],
+  },
+};
+
+function openLegalDoc(docKey, returnScreen = 'settings') {
+  state.legalDoc = LEGAL_DOCS[docKey] ? docKey : 'licenses';
+  state.legalReturn = returnScreen;
+  setScreen('legal');
+}
+
+function renderLegal() {
+  const el = $('#screen-legal');
+  if (!el) return;
+  const doc = LEGAL_DOCS.licenses;
+  const backTarget = state.legalReturn || 'settings';
+  el.innerHTML = `
+    <div class="topbar home-topbar">
+      <button class="icon-btn" id="btnLegalBack" aria-label="Back">${ic.arrowLeft()}</button>
+      <div class="topbar-title" style="flex:1;margin-left:4px">${doc.title}</div>
+    </div>
+    <div class="tab-scroll legal-scroll">
+      <div class="legal-meta">Offline copy · Last updated ${doc.updated}</div>
+      ${doc.sections.map((s) => `
+        <div class="legal-section">
+          <h3>${s.h}</h3>
+          ${s.p ? `<p>${s.p}</p>` : ''}
+          ${s.list ? `<ul>${s.list.map((li) => `<li>${li}</li>`).join('')}</ul>` : ''}
+        </div>
+      `).join('')}
+    </div>
+  `;
+  $('#btnLegalBack').onclick = () => setScreen(backTarget);
+}
+
 /* ---------- Screen 0: Connection Setup Checklist ---------- */
 function renderSetup() {
   const doneCount = (state.bluetoothOn ? 1 : 0) + (state.wifiOn ? 1 : 0) + (state.permsGranted ? 1 : 0);
@@ -726,7 +1553,7 @@ function renderSetup() {
 
   $('#screen-setup').innerHTML = `
     <div class="topbar">
-      <div class="topbar-title" style="font-size:17px;color:var(--muted);font-weight:600">DJI Mate</div>
+      <div class="topbar-title" style="font-size:17px;color:var(--muted);font-weight:600">TesserSync</div>
     </div>
     <div class="setup-body">
       <div class="setup-hero">
@@ -734,7 +1561,7 @@ function renderSetup() {
           <div class="setup-logo"></div>
           <h2>Before we scan</h2>
         </div>
-        <p>Enable radios and permissions so DJI Mate can discover your DJI camera and transfer media locally.</p>
+        <p>Enable radios and permissions so TesserSync can discover your DJI camera and transfer media locally.</p>
       </div>
 
       <div class="setup-progress">
@@ -843,7 +1670,6 @@ function renderCameras() {
     <div class="topbar">
       <div class="topbar-title">Choose Device</div>
       <button class="icon-btn ${state.scanning ? 'spinning' : ''}" id="btnManualRefresh" aria-label="Refresh devices" title="Refresh">${ic.refresh()}</button>
-      <button class="icon-btn" id="camOverflowBtn" aria-label="Menu">${ic.moreVert()}</button>
     </div>
     ${state.scanning ? `<div class="scan-hairline"></div>` : ''}
     ${renderLockBanner()}
@@ -863,39 +1689,17 @@ function renderCameras() {
     </div>
   `;
 
-  $('#camOverflowBtn').onclick = (e) => {
-    openMenu(e.currentTarget.getBoundingClientRect(), [
-      {
-        icon: ic.fileText('icon-sm'),
-        label: 'Diagnostic logs',
-        toggle: true,
-        checked: state.saveLogs,
-        action: () => toggleLogs(renderCameras),
-      },
-      {
-        icon: ic.info('icon-sm'),
-        label: 'About DJI Mate',
-        action: () => {
-          openSheet(`
-            <div class="sheet-title">DJI Mate</div>
-            <div class="sheet-sub">Fork of KonradIT/osmosis (MIT License) with Cinema Slate + Action Amber redesign.</div>
-            <div class="info-table">
-              <div class="info-row"><span>Version</span><strong>1.6.1-rc2 (revamp)</strong></div>
-              <div class="info-row"><span>Network</span><strong>Local AP only (192.168.2.1)</strong></div>
-            </div>
-            <button class="btn-primary" style="width:100%" id="closeAbout">Done</button>
-          `);
-          $('#closeAbout').onclick = closeSheet;
-        },
-      },
-    ]);
-  };
-
   bindLockBanner(renderCameras);
   document.querySelectorAll('.cam-card').forEach((card) => {
     card.addEventListener('click', () => {
-      state.connectedCamId = card.dataset.cam;
-      setScreen('device');
+      const cam = state.cameras.find((c) => c.id === card.dataset.cam);
+      if (!cam) return;
+      if (!cam.inRange) {
+        toast(`${cam.model} is out of range`);
+        return;
+      }
+      state.connectedCamId = cam.id;
+      openConnectionSheet(cam);
     });
   });
 
@@ -909,94 +1713,6 @@ function renderCameras() {
       toast('Device list refreshed');
     }, 1050);
   };
-}
-
-/* ---------- Screen 1.5: Device Hub ---------- */
-function renderDeviceHub() {
-  const cam = activeCam();
-  const canBrowse = cam.inRange;
-  const canStream = cam.inRange && cam.canStream;
-  const canGps = cam.inRange && cam.canGps;
-
-  $('#screen-device').innerHTML = `
-    <div class="topbar with-back">
-      <button class="icon-btn" id="hubBackBtn" aria-label="Back to Choose Device">${ic.arrowLeft()}</button>
-      <div class="topbar-title">Choose Mode</div>
-      ${cam.saved ? `<button class="icon-btn" id="hubOverflowBtn" aria-label="Device options">${ic.moreVert()}</button>` : ''}
-    </div>
-    ${renderLockBanner()}
-    <div class="hub-body">
-      ${!cam.inRange ? `
-        <div class="hub-offline-note">
-          Power on <strong>${cam.model}</strong> nearby to browse media, sync GPS, or start a livestream.
-        </div>
-      ` : ''}
-
-      <div class="hub-actions">
-        <button class="hub-action" id="hubBrowse" ${canBrowse ? '' : 'disabled'}>
-          <div class="hub-action-icon">${ic.folderOpen()}</div>
-          <div class="hub-action-meta">
-            <strong>Browse Media</strong>
-            <span>Connect Wi-Fi to preview, trim &amp; download</span>
-          </div>
-          <span class="hub-chevron">${ic.chevronDown('icon-sm')}</span>
-        </button>
-
-        ${cam.canGps ? `
-          <button class="hub-action" id="hubGps" ${canGps ? '' : 'disabled'}>
-            <div class="hub-action-icon">${ic.mapPin()}</div>
-            <div class="hub-action-meta">
-              <strong>GPS Sync</strong>
-              <span>Stream phone GPS to camera via Bluetooth</span>
-            </div>
-            <span class="hub-chevron">${ic.chevronDown('icon-sm')}</span>
-          </button>
-        ` : ''}
-
-        ${cam.canStream ? `
-          <button class="hub-action" id="hubRtmp" ${canStream ? '' : 'disabled'}>
-            <div class="hub-action-icon">${ic.radio()}</div>
-            <div class="hub-action-meta">
-              <strong>RTMP Livestream</strong>
-              <span>Stream live to YouTube, Twitch, or RTMP</span>
-            </div>
-            <span class="hub-chevron">${ic.chevronDown('icon-sm')}</span>
-          </button>
-        ` : ''}
-      </div>
-    </div>
-    <div class="hub-device-footer">
-      <div class="hub-device-footer-icon">${ic.camera('icon')}</div>
-      <div class="hub-device-footer-name">${cam.model}</div>
-      <div class="hub-device-footer-ssid">${cam.ssid}</div>
-    </div>
-  `;
-
-  $('#hubBackBtn').onclick = () => setScreen('cameras');
-  const hubOverflow = $('#hubOverflowBtn');
-  if (hubOverflow) {
-    hubOverflow.onclick = (e) => {
-      openMenu(e.currentTarget.getBoundingClientRect(), [
-        {
-          icon: ic.trash('icon-sm'),
-          label: 'Forget camera',
-          danger: true,
-          action: () => {
-            state.cameras = state.cameras.filter((c) => c.id !== cam.id);
-            state.connectedCamId = state.cameras[0]?.id || '';
-            toast(`Forgot ${cam.model}`);
-            setScreen('cameras');
-          },
-        },
-      ]);
-    };
-  }
-  bindLockBanner(renderDeviceHub);
-  $('#hubBrowse').onclick = () => openConnectionSheet(cam);
-  const hubGps = $('#hubGps');
-  if (hubGps) hubGps.onclick = () => startExclusiveSession('gps', cam, cam.model, renderDeviceHub);
-  const hubRtmp = $('#hubRtmp');
-  if (hubRtmp) hubRtmp.onclick = () => openRtmpSheet(cam);
 }
 
 /* ---------- Step-by-step Connection Sheet ---------- */
@@ -1181,7 +1897,7 @@ function openDownloadSummarySheet(count, totalMb, elapsedSec) {
   openSheet(`
     <div class="confirm-icon-circle success">${ic.check()}</div>
     <div class="sheet-title">All files downloaded</div>
-    <div class="sheet-sub">Saved to <strong>DCIM/DJI Mate</strong> on your phone.</div>
+    <div class="sheet-sub">Saved to <strong>DCIM/TesserSync</strong> on your phone.</div>
     <div class="info-table">
       <div class="info-row"><span>Files downloaded</span><strong>${count}</strong></div>
       <div class="info-row"><span>Total size</span><strong>${fmtSize(totalMb)}</strong></div>
@@ -1406,7 +2122,7 @@ function renderGalleryTabContent() {
   const allVisibleSelected = selectableItems.length > 0 && selectableItems.every((m) => state.multiSelected.has(m.id));
   return `
     <div class="topbar with-back">
-      <button class="icon-btn" id="btnBackMode" aria-label="${state.selectMode ? 'Cancel selection' : 'Back to Choose Mode'}">${state.selectMode ? ic.x() : ic.arrowLeft()}</button>
+      <button class="icon-btn" id="btnBackMode" aria-label="${state.selectMode ? 'Cancel selection' : 'Back to Home'}">${state.selectMode ? ic.x() : ic.arrowLeft()}</button>
       <div class="topbar-title">${state.selectMode ? `${mCount} selected` : 'Gallery'}</div>
       ${state.selectMode
         ? (!allVisibleSelected ? `<button class="select-all-btn" id="btnSelectAll" type="button">Select all</button>` : '')
@@ -1414,7 +2130,6 @@ function renderGalleryTabContent() {
       <button class="icon-btn ${activeSheetFilterCount() > 0 ? 'has-dot' : ''}" id="btnGalMenu" aria-label="Filter and sort" title="Filter and sort">${ic.moreVert()}</button>
     </div>
     ${state.refreshingGallery ? `<div class="scan-hairline"></div>` : ''}
-    ${renderLockBanner()}
     <div class="chip-row split">
       <div class="chip-group">
         <button class="chip icon-only ${state.filterFavOnly ? 'active' : ''}" data-filter="faved" aria-label="Favorites" title="Favorites" aria-pressed="${state.filterFavOnly}">${state.filterFavOnly ? ic.heartFill('icon-sm') : ic.heart('icon-sm')}</button>
@@ -1629,14 +2344,16 @@ function renderInfoTabContent() {
         <div class="tools-section-label">Tools</div>
         <div class="tools-list">
           ${cam.canGps !== false ? `
-            <button class="hub-action" id="toolGps" type="button">
+            <div class="hub-action" style="padding-right:12px">
               <div class="hub-action-icon">${ic.mapPin()}</div>
               <div class="hub-action-meta">
                 <strong>GPS Sync</strong>
-                <span>Switches off Wi-Fi browse &amp; streams phone GPS</span>
+                <span>${state.activeSession && state.activeSession.type === 'gps' ? 'Streaming phone GPS to camera' : 'Switches off Wi-Fi browse &amp; streams GPS'}</span>
               </div>
-              <span class="hub-chevron">${ic.chevronDown('icon-sm')}</span>
-            </button>
+              <button class="btn-tonal btn-log-toggle${state.activeSession && state.activeSession.type === 'gps' ? ' recording' : ''}" id="btnGpsToggle" type="button">
+                ${state.activeSession && state.activeSession.type === 'gps' ? `${ic.stop('icon-xs')}<span>Stop</span>` : `${ic.play('icon-xs')}<span>Start</span>`}
+              </button>
+            </div>
           ` : ''}
           ${cam.canStream !== false ? `
             <button class="hub-action" id="toolRtmp" type="button">
@@ -1648,14 +2365,6 @@ function renderInfoTabContent() {
               <span class="hub-chevron">${ic.chevronDown('icon-sm')}</span>
             </button>
           ` : ''}
-          <button class="hub-action" id="toolLogs" type="button" role="switch" aria-checked="${state.saveLogs}">
-            <div class="hub-action-icon">${ic.fileText()}</div>
-            <div class="hub-action-meta">
-              <strong>Diagnostic logs</strong>
-              <span>${state.saveLogs ? 'Recording session logs' : 'Off — tap to save logs'}</span>
-            </div>
-            <span class="menu-toggle ${state.saveLogs ? 'on' : ''}" aria-hidden="true"></span>
-          </button>
         </div>
       </div>
 
@@ -1732,7 +2441,7 @@ function renderGallery() {
       state.multiSelected.clear();
       renderGallery();
     } else {
-      setScreen('device');
+      setScreen('home');
     }
   };
 
@@ -2059,19 +2768,27 @@ function renderGallery() {
   }
 
   // Tools tab listeners
+  const btnGpsToggle = $('#btnGpsToggle');
+  if (btnGpsToggle) btnGpsToggle.onclick = () => {
+    if (state.activeSession && state.activeSession.type === 'gps') {
+      state.activeSession = null;
+      renderGallery();
+      toast(`GPS Sync stopped for ${cam.model}`);
+    } else {
+      startExclusiveSession('gps', cam, cam.model, renderGallery);
+    }
+  };
   const toolGps = $('#toolGps');
   if (toolGps) toolGps.onclick = () => startExclusiveSession('gps', cam, cam.model, renderGallery);
   const toolRtmp = $('#toolRtmp');
   if (toolRtmp) toolRtmp.onclick = () => openRtmpSheet(cam);
-  const toolLogs = $('#toolLogs');
-  if (toolLogs) toolLogs.onclick = () => toggleLogs(renderGallery);
 
   // Info tab listeners
   const btnDisconnect = $('#btnDisconnect');
   if (btnDisconnect) btnDisconnect.onclick = () => {
     state.activeTab = 'gallery';
     state.selectMode = false;
-    setScreen('cameras');
+    setScreen('home');
     toast(`Disconnected from ${cam.model}`);
   };
 }
@@ -2408,7 +3125,7 @@ function renderPreview() {
     $('#pvPrev').onclick = () => { if (idx > 0) { state.previewId = list[idx - 1].id; state.showTrim = false; state.pvControlsHidden = false; state.burstFrameIdx = 0; renderPreview(); } };
     $('#pvNext').onclick = () => { if (idx < list.length - 1) { state.previewId = list[idx + 1].id; state.showTrim = false; state.pvControlsHidden = false; state.burstFrameIdx = 0; renderPreview(); } };
     $('#pvTrimToggle').onclick = () => { state.showTrim = !state.showTrim; renderPreview(); };
-    $('#pvGrab').onclick = () => toast('Full-res JPEG frame saved to DCIM/DJI Mate');
+    $('#pvGrab').onclick = () => toast('Full-res JPEG frame saved to DCIM/TesserSync');
     if (state.showTrim) {
       const updateTrimDom = (start, end) => {
         state.selected.set(item.id, { start, end });
@@ -2499,12 +3216,36 @@ document.querySelectorAll('.jump-btn').forEach((btn) => {
 });
 
 function renderAll() {
+  renderHome();
+  renderSettings();
+  renderSettingsGeneral();
+  renderSettingsAbout();
+  renderSettingsContributors();
+  renderSettingsDevices();
+  renderSettingsLegal();
+  renderLegal();
   renderSetup();
   renderCameras();
-  renderDeviceHub();
   renderGallery();
   renderPreview();
   saveProtoState();
+}
+
+const btnSimDevices = $('#btnSimDevices');
+if (btnSimDevices) {
+  btnSimDevices.onclick = () => {
+    state.sheetSimOne = !state.sheetSimOne;
+    btnSimDevices.textContent = state.sheetSimOne ? 'Sheet: 1 dev' : 'Sheet: 2+ dev';
+    if ($('#sheetBackdrop').classList.contains('open')) openDevicesSheet();
+  };
+}
+
+const btnRestartProto = $('#btnRestartProto');
+if (btnRestartProto) {
+  btnRestartProto.onclick = () => {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    location.reload();
+  };
 }
 
 loadProtoState();

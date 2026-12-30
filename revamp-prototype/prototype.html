@@ -3,24 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DJI Mate — Interactive Prototype</title>
+  <title>TesserSync — Interactive Prototype</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=59" />
-  <link rel="stylesheet" href="site.css?v=59" />
+  <link rel="stylesheet" href="styles.css?v=106" />
+  <link rel="stylesheet" href="site.css?v=106" />
 </head>
 <body>
   <header class="site-nav">
     <div class="site-nav-inner">
       <a class="site-brand" href="index.html">
         <div class="brand-dot"></div>
-        <span>DJI Mate <small>Revamp Hub</small></span>
+        <span>TesserSync <small>Revamp Hub</small></span>
       </a>
       <nav class="site-links" aria-label="Primary">
         <a class="nav-link" href="screens.html">Screens</a>
         <a class="nav-link active" href="prototype.html">Prototype</a>
         <a class="nav-link" href="design-system.html">Design System</a>
+        <button class="nav-link" id="btnSimDevices" type="button" style="background:transparent;border:1px solid #2D333C;border-radius:6px;cursor:pointer;color:#9AA3AE;font:inherit;font-size:12px;font-weight:600;padding:5px 10px;">Sheet: 1 dev</button>
+        <button class="nav-link" id="btnRestartProto" type="button" style="background:transparent;border:1px solid #2D333C;border-radius:6px;cursor:pointer;color:#FF9F2E;font:inherit;font-size:13px;font-weight:600;padding:5px 11px;">Restart</button>
       </nav>
     </div>
   </header>
@@ -40,9 +42,16 @@
         </div>
 
         <div class="screens" id="screens">
-          <section class="screen active" id="screen-setup" aria-label="Setup"></section>
+          <section class="screen active" id="screen-home" aria-label="Home"></section>
+          <section class="screen" id="screen-settings" aria-label="Settings"></section>
+          <section class="screen" id="screen-settings-general" aria-label="General Settings"></section>
+          <section class="screen" id="screen-settings-about" aria-label="About App"></section>
+          <section class="screen" id="screen-settings-contributors" aria-label="Contributors &amp; Credits"></section>
+          <section class="screen" id="screen-settings-devices" aria-label="Supported Devices"></section>
+          <section class="screen" id="screen-settings-legal" aria-label="Privacy &amp; Legal"></section>
+          <section class="screen" id="screen-legal" aria-label="Legal"></section>
+          <section class="screen" id="screen-setup" aria-label="Setup"></section>
           <section class="screen" id="screen-cameras" aria-label="Choose Device"></section>
-          <section class="screen" id="screen-device" aria-label="Device Hub"></section>
           <section class="screen" id="screen-gallery" aria-label="Gallery"></section>
           <section class="screen preview-screen" id="screen-preview" aria-label="Preview"></section>
         </div>
@@ -64,6 +73,6 @@
     </main>
   </div>
 
-  <script type="module" src="app.js?v=59"></script>
+  <script type="module" src="app.js?v=106"></script>
 </body>
 </html>

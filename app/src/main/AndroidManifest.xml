@@ -55,6 +55,10 @@
             android:name=".ui.MediaPreviewActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false" />
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false" />
         <service
             android:name=".rsdk.GpsService"
             android:exported="false"

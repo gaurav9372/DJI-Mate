@@ -201,7 +201,7 @@ const rtmpSheet = `
 
 const setupBody = () => `
   <div class="topbar">
-    <div class="topbar-title" style="font-size:17px;color:var(--muted);font-weight:600">DJI Mate</div>
+    <div class="topbar-title" style="font-size:17px;color:var(--muted);font-weight:600">TesserSync</div>
   </div>
   <div class="setup-body">
     <div class="setup-hero">
@@ -209,7 +209,7 @@ const setupBody = () => `
         <div class="setup-logo"></div>
         <h2>Before we scan</h2>
       </div>
-      <p>Enable radios and permissions so DJI Mate can discover your DJI camera and transfer media locally.</p>
+      <p>Enable radios and permissions so TesserSync can discover your DJI camera and transfer media locally.</p>
     </div>
     <div class="setup-progress">
       <div class="setup-progress-row"><span>1 of 3 ready</span><span>33%</span></div>

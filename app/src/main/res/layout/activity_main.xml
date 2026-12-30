@@ -7,6 +7,9 @@
     android:layout_height="match_parent"
     android:background="@color/osmo_bar_bg">
 
+    <!-- ===== SCREEN 0A: MINIMAL HOME (default entry screen) ===== -->
+    <include layout="@layout/layout_home" />
+
     <!-- ===== SCREEN 0: SETUP CHECKLIST (auto-shown when BT / Wi-Fi / Nearby permission missing) ===== -->
     <LinearLayout
         android:id="@+id/setupGroup"
@@ -428,7 +431,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@color/osmo_bg"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:visibility="gone">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -436,12 +440,22 @@
             android:background="@color/osmo_bar_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="16dp"
+            android:paddingStart="6dp"
             android:paddingEnd="8dp">
+
+            <ImageButton
+                android:id="@+id/btnCamBack"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/card_ripple"
+                android:contentDescription="@string/back"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="@color/osmo_ink" />
 
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:text="@string/choose_device"
                 android:textColor="@color/osmo_ink"
@@ -455,15 +469,6 @@
                 android:background="@drawable/card_ripple"
                 android:contentDescription="@string/cd_refresh_devices"
                 android:src="@drawable/ic_lucide_refresh"
-                app:tint="@color/osmo_ink" />
-
-            <ImageButton
-                android:id="@+id/btnCamOverflow"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/card_ripple"
-                android:contentDescription="@string/cd_more_options"
-                android:src="@drawable/ic_lucide_more_vert"
                 app:tint="@color/osmo_ink" />
         </LinearLayout>
 

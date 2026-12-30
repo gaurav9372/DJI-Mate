@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">DJI Mate</string>
+    <string name="app_name" translatable="false">TesserSync</string>
     <string name="action_share">Share the downloaded file</string>
     <string name="action_edit">Edit the downloaded file in another app</string>
     <string name="drone_power_button_desc">The drone\'s power button, on the rear of the aircraft</string>
@@ -14,7 +14,7 @@
 
     <!-- Setup Checklist (Screen 0) -->
     <string name="setup_title">Before we scan</string>
-    <string name="setup_subtitle">Enable radios and permissions so DJI Mate can discover your DJI camera and transfer media locally.</string>
+    <string name="setup_subtitle">Enable radios and permissions so TesserSync can discover your DJI camera and transfer media locally.</string>
     <string name="setup_progress_count">%1$d of 3 ready</string>
     <string name="setup_progress_done">All set — ready to find cameras</string>
     <string name="setup_continue">Continue</string>
@@ -44,7 +44,7 @@
     <string name="section_new_devices">New Devices</string>
     <string name="section_prev_connected">Previously Connected</string>
     <string name="diagnostic_logs">Diagnostic logs</string>
-    <string name="about_app">About DJI Mate</string>
+    <string name="about_app">About TesserSync</string>
     <string name="about_body">A fast, lightweight companion app for your DJI Osmo camera. Browse, preview, trim, and download photos and videos directly over local Wi-Fi, sync phone GPS data, or stream live to RTMP — no cloud account required.</string>
     <string name="about_version_label">Version</string>
     <string name="about_network_label">Network</string>
@@ -277,7 +277,84 @@
     <string name="share_logs_title">Diagnostic logs saved</string>
     <string name="share_logs_chooser">Share logs</string>
     <string name="share_logs_failed">Couldn\'t share logs: %1$s</string>
-    <string name="logs_email_subject">DJI Mate logs — %1$s</string>
+    <string name="logs_email_subject">TesserSync logs — %1$s</string>
+
+    <!-- Home, Find My Device Sheet & Settings -->
+    <string name="home_subtitle">Your fast, lightweight companion for DJI cameras.</string>
+    <string name="home_find_device">Find My Device</string>
+    <string name="quick_setup_title">Quick Setup</string>
+    <string name="quick_setup_sub">Enable these so TesserSync can discover your camera.</string>
+    <string name="all_devices">All Devices</string>
+    <string name="one_device_found">1 device found</string>
+    <string name="n_devices_found">%1$d devices found</string>
+    <string name="connect">Connect</string>
+    <string name="ready_label">Ready</string>
+    <string name="find_device_empty">Power on your camera nearby to connect.</string>
+    <string name="settings_title">Settings</string>
+    <string name="back">Back</string>
+    <string name="general_settings">General Settings</string>
+    <string name="general_settings_sub">Gallery view, sort, haptics &amp; cache</string>
+    <string name="default_sort_order">Default Sort Order</string>
+    <string name="default_sort_order_sub">Choose how clips are sorted when opening the gallery.</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="sort_oldest">Oldest first</string>
+    <string name="sort_largest">Largest first</string>
+    <string name="sort_name_az">Name (A–Z)</string>
+    <string name="haptic_feedback">Haptic Feedback</string>
+    <string name="haptic_feedback_sub">Subtle vibration for selections &amp; completions</string>
+    <string name="clear_thumb_cache">Clear Thumbnail Cache</string>
+    <string name="clear_thumb_cache_sub">Thumbnails reload automatically from camera</string>
+    <string name="thumb_cache_cleared">Thumbnail cache cleared</string>
+    <string name="section_preferences">Preferences</string>
+    <string name="section_storage">Storage</string>
+    <string name="logs_recording_sub">Recording session logs</string>
+    <string name="logs_tap_start_sub">Tap Start to record logs</string>
+    <string name="logs_started">Diagnostic logging started</string>
+    <string name="logs_saved">Diagnostic logs saved</string>
+    <string name="btn_start">Start</string>
+    <string name="btn_stop">Stop</string>
+    <string name="section_about">About</string>
+    <string name="about_app_short">About App</string>
+    <string name="version_label">Version %1$s</string>
+    <string name="supported_devices">Supported Devices</string>
+    <string name="supported_devices_sub">Compatible cameras &amp; drones</string>
+    <string name="privacy_and_legal">Privacy &amp; Legal</string>
+    <string name="privacy_and_legal_sub">Policies, terms &amp; licenses</string>
+    <string name="section_creator">Creator</string>
+    <string name="creator_about_me">About Me</string>
+    <string name="creator_about_me_sub">Learn more about me</string>
+    <string name="creator_other_apps">Other Apps</string>
+    <string name="creator_other_apps_sub">Browse all my projects</string>
+    <string name="creator_kofi">Buy me a Ko-fi</string>
+    <string name="creator_kofi_sub">Support TesserSync development</string>
+    <string name="section_downloads">Downloads</string>
+    <string name="download_folder">Download Folder</string>
+    <string name="default_gallery_view">Default Gallery View</string>
+    <string name="default_gallery_view_sub">Choose how your camera media opens in the gallery.</string>
+    <string name="view_grid">Grid</string>
+    <string name="view_list">List</string>
+    <string name="grid_view">Grid view</string>
+    <string name="grid_view_desc">Visual thumbnail grid</string>
+    <string name="list_view">List view</string>
+    <string name="list_view_desc">Compact rows with file info</string>
+    <string name="about_req_line">Android 10+ · Bluetooth LE · Local Wi-Fi (192.168.2.1)</string>
+    <string name="about_why_title">Why TesserSync?</string>
+    <string name="about_why_body">TesserSync is built to give DJI camera owners a better UI and experience, faster local Wi-Fi transfer speeds, and a smaller, clutter-free app — with no cloud account required.</string>
+    <string name="section_source_credits">Source &amp; Credits</string>
+    <string name="tessersync_github">TesserSync on GitHub</string>
+    <string name="forked_from_osmosis">Forked from osmosis</string>
+    <string name="contributors_and_credits">Contributors &amp; Credits</string>
+    <string name="contributors_sub">People &amp; projects behind it</string>
+    <string name="special_thanks_title">Special Thanks</string>
+    <string name="special_thanks_body">Huge thanks to KonradIT and all contributors of the original osmosis project for their incredible open-source work that made TesserSync possible.</string>
+    <string name="privacy_policy">Privacy Policy</string>
+    <string name="opens_online_policy">Opens online policy page</string>
+    <string name="terms_disclaimer">Terms &amp; Disclaimer</string>
+    <string name="opens_online_terms">Opens online terms page</string>
+    <string name="open_source_licenses">Open Source Licenses</string>
+    <string name="open_source_licenses_sub">Offline credits &amp; attributions</string>
+    <string name="home_legal_text">By continuing, you agree to the\nTerms &amp; Privacy Policy</string>
+    <string name="gps_streaming_sub">Streaming phone GPS to camera</string>
 
     <!-- Media preview -->
     <string name="add_to_queue">Add to Queue</string>

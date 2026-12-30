@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- DJI Mate dark-first palette: Cinema Slate + Action Amber (Option A).
+    <!-- TesserSync dark-first palette: Cinema Slate + Action Amber (Option A).
          Layered charcoal avoids OLED smearing; off-white ink prevents halation. -->
     <color name="osmo_bg">#0E1013</color>
     <color name="osmo_bar_bg">#12151A</color>

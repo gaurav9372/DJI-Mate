@@ -995,9 +995,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="68dp"
                         android:layout_marginBottom="9dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="@drawable/card_ripple"
+                        android:clickable="false"
+                        android:focusable="false"
                         app:cardBackgroundColor="@color/osmo_surface"
                         app:cardCornerRadius="6dp"
                         app:cardElevation="0dp"
@@ -1041,6 +1040,7 @@
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:id="@+id/infoGpsDesc"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -1049,12 +1049,35 @@
                                     android:textSize="12sp" />
                             </LinearLayout>
 
-                            <ImageView
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:importantForAccessibility="no"
-                                android:src="@drawable/ic_lucide_chevron_right"
-                                app:tint="@color/osmo_muted" />
+                            <LinearLayout
+                                android:id="@+id/infoGpsBtn"
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:background="@drawable/bg_btn_tonal_sm"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="11dp">
+
+                                <ImageView
+                                    android:id="@+id/infoGpsBtnIcon"
+                                    android:layout_width="13dp"
+                                    android:layout_height="13dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_lucide_play"
+                                    app:tint="@color/osmo_ink" />
+
+                                <TextView
+                                    android:id="@+id/infoGpsBtnText"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/btn_start"
+                                    android:textColor="@color/osmo_ink"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
@@ -1124,81 +1147,6 @@
                                 android:importantForAccessibility="no"
                                 android:src="@drawable/ic_lucide_chevron_right"
                                 app:tint="@color/osmo_muted" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/infoLogsCard"
-                        android:layout_width="match_parent"
-                        android:layout_height="68dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="@drawable/card_ripple"
-                        app:cardBackgroundColor="@color/osmo_surface"
-                        app:cardCornerRadius="6dp"
-                        app:cardElevation="0dp"
-                        app:strokeColor="@color/osmo_track"
-                        app:strokeWidth="1dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingEnd="10dp">
-
-                            <FrameLayout
-                                android:layout_width="68dp"
-                                android:layout_height="match_parent"
-                                android:background="@drawable/bg_slab_online">
-
-                                <ImageView
-                                    android:layout_width="22dp"
-                                    android:layout_height="22dp"
-                                    android:layout_gravity="center"
-                                    android:importantForAccessibility="no"
-                                    android:src="@drawable/ic_lucide_file_text"
-                                    app:tint="@color/white" />
-                            </FrameLayout>
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginHorizontal="12dp"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/diagnostic_logs"
-                                    android:textColor="@color/osmo_ink"
-                                    android:textSize="15sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/infoLogsDesc"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="@string/logs_off_desc"
-                                    android:textColor="@color/osmo_muted"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-
-                            <com.google.android.material.materialswitch.MaterialSwitch
-                                android:id="@+id/infoLogsSwitch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:clickable="false"
-                                android:focusable="false"
-                                android:minWidth="0dp"
-                                android:minHeight="0dp"
-                                android:scaleX="0.80"
-                                android:scaleY="0.80"
-                                app:showText="false"
-                                app:thumbTint="@color/osmo_on_accent"
-                                app:trackTint="@color/osmo_track" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 

@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.appcompat.app.AppCompatDelegate
 
 /**
- * DJI Mate runs dark-first using the fixed **Cinema Slate + Action Amber** palette so outdoor and
+ * TesserSync runs dark-first using the fixed **Cinema Slate + Action Amber** palette so outdoor and
  * low-light camera offloading stays consistent across devices (Material You dynamic color override
  * is intentionally disabled).
  */

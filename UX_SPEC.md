@@ -1,4 +1,4 @@
-# DJI Mate — Revamp UX Specification
+# TesserSync — Revamp UX Specification
 
 > Single source of truth for **every locked-in UI & UX rule** decided during the `revamp-prototype/` review.
 > Always consult and update this file before implementing changes in the Android app.
@@ -10,8 +10,8 @@
 
 | Area | Locked Decision |
 | --- | --- |
-| **App identity** | **DJI Mate** · `applicationId`: `dev.gaurav9372.djimate` (installs side-by-side with Osmosis; keep `namespace 'dev.konraditurbe.osmosis'`) |
-| **Git workflow** | Single local branch (`main`), pushed to `origin/main` (`gaurav9372/DJI-Mate`); `upstream` (`KonradIT/osmosis`) stays locked to `no_push` |
+| **App identity** | **TesserSync** · `applicationId`: `dev.gaurav9372.tessersync` (installs side-by-side with Osmosis; keep `namespace 'dev.konraditurbe.osmosis'`) |
+| **Git workflow** | Single local branch (`main`), pushed to `origin/main` (`gaurav9372/TesserSync`); `upstream` (`KonradIT/osmosis`) stays locked to `no_push` |
 | **Primary hardware** | DJI Osmo Action 5 Pro *(all `main`-branch Osmo cameras remain compatible)* |
 | **Visual direction** | Dark-first **Option A: Cinema Slate + Action Amber** (`#0E1013` bg, `#171A1F` surface, `#21262D` elevated, `#2D333C` track/border, `#F2F4F7` ink, `#9AA3AE` muted, `#FF9F2E` accent, `#111111` on-accent, `#3DD68C` green, `#F2C94C` warn, `#FF5A5F` danger) |
 | **Corner radius** | **Almost-sharp technical aesthetic:** Grid tiles `0dp` (flush `1px` gaps), micro badges `3dp`, controls/chips/menus/inputs `5dp`, cards/list rows/buttons `6dp`, bottom sheet top corners `10dp`. True circles (`50%`: selection rings, saved ticks, progress rings) and toggle tracks (`99px`) stay round. |
@@ -22,7 +22,7 @@
 | **Icon pack** | **Lucide Icons** (ISC License — commercially free, no UI attribution required; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)) |
 | **Tech stack** | Kotlin + Android Views / Material 3 + ViewBinding + Coil `2.7.0` + Media3 ExoPlayer `1.4.1` (no full Compose rewrite) |
 | **Camera protocol safety** | Do **not** alter `ble/`, `camera/`, `duml/`, `core/`, `dcf/`, `rsdk/`, `stream/`, or `HttpClient` / `MediaDownloader` behavior |
-| **Download folders** | **`DCIM/DJI Mate/`** for all photos, DNG RAW, captured frames, videos, and trimmed clips (single Gallery album, Scoped Storage compliant); **`Download/DJI Mate/`** for `.WAV` / generic sidecars. |
+| **Download folders** | **`DCIM/TesserSync/`** for all photos, DNG RAW, captured frames, videos, and trimmed clips (single Gallery album, Scoped Storage compliant); **`Download/TesserSync/`** for `.WAV` / generic sidecars. |
 | **Page architecture** | Separate full-screen pages inside `FrameLayout` with deterministic `animate()` crossfades (never weighted `LinearLayout` + nested `TransitionManager`) |
 | **Web hub (`revamp-prototype/`)** | 4 pages: Homepage (`index.html` — hero with **only** `Prototype` button, Highlights, **Features** 3×2 grid; no Before/After or Status sections), `screens.html` (static cards), `prototype.html` (navbar + centered phone only — no inspector panel), `design-system.html`. Navbar buttons (`Screens`, `Prototype`, `Design System`) share equal unhighlighted styling. |
 
@@ -72,7 +72,7 @@
 - **Top-bar `⋮` overflow menu:**
   - **No `Connection setup` item** (Setup appears automatically when any required item is missing).
   - **`Diagnostic logs`** as an inline **on/off toggle switch** (updates live in place, `36×20px` crisp switch). **No `"Logging"` badge/chip** shown in the top bar when enabled — keep the title bar clean. Turning logs **off** prompts **`Share .gz`** or **`Close`** (matching Osmosis `offerToShareLogs()`).
-  - **`About DJI Mate`** sheet (user-focused description of DJI Mate as a local Wi-Fi DJI Osmo companion app — no fork/GitHub text; shows `Version` and `Network` only, no `Primary camera` row).
+  - **`About TesserSync`** sheet (user-focused description of TesserSync as a local Wi-Fi DJI Osmo companion app — no fork/GitHub text; shows `Version` and `Network` only, no `Primary camera` row).
 - **Exclusive BLE lockout banner:** When **GPS Sync** (amber) or **RTMP Livestream** (red) holds the Bluetooth link, a persistent clickable banner appears below the top bar across Choose Device and Connected tabs; tapping stops the active session and releases the link.
 - **Direct tap → Gallery & long-press to forget:** Tapping an online camera opens the **3-step Connection Bottom Sheet** (`Pairing → Approve & Wake AP → Joining Wi-Fi`) directly over **Choose Device** and lands straight in **Gallery** as soon as Wi-Fi binds, showing a pulsing native **skeleton grid** (`GallerySkeletonView`) while media loads. Long-pressing a saved camera card opens the **Forget camera** confirmation dialog (even when offline).
 - **Fast disconnect detection & modal:** On Wi-Fi `onLost()` (after a `1.5s` grace check) or 2 consecutive failed BLE keepalive writes, the app cancels any active download, closes **Preview** if open, returns to **Choose Device**, and displays the **Camera disconnected** bottom sheet (`DisconnectedSheet`).
@@ -206,4 +206,5 @@ Shared bottom navigation bar anchored across all 3 connected pages:
 | --- | --- |
 | 2026-12-27 | Created `UX_SPEC.md`; locked Global Rules, Web Hub rules, and complete Screen 0 (Setup Checklist) UX rules including conditional `vpnSeenAtStart` behavior |
 | 2026-12-27 | Applied Osmosis audit fixes to `revamp-prototype/` (`?v=57`): Share/Edit download gating, burst multi-select skip + Preview frame picker, `deletable`/`favAllowed` guardrails, companion `.DNG`/`.WAV` sidecar prompt, scrub preview bubble, tap-to-hide overlays, exclusive GPS/RTMP lockout banner + switch prompt, RTMP EIS dropdown, log `.gz` share prompt, model gating, charging bolt, `battery < 0` fallback, and single-store `Storage` filter hiding |
-| 2026-12-27 | Switched download folder to **`DCIM/DJI Mate/`** for photos, RAW, captured frames, videos & trims (`Download/DJI Mate/` for `.WAV` sidecars) — no legacy `*/Osmosis/` fallback |
+| 2026-12-27 | Switched download folder to **`DCIM/TesserSync/`** for photos, RAW, captured frames, videos & trims (`Download/TesserSync/` for `.WAV` sidecars) — no legacy `*/Osmosis/` fallback |
+| 2026-12-30 | **TesserSync rebrand & Home/Settings/Sheet revamp (prototype + Android):** Renamed `DJI Mate` → `TesserSync` (`dev.gaurav9372.tessersync`, `DCIM/TesserSync`, `tessersync_downloads`, `tessersync_*.log.gz`). Added full-height animated polka-dot **Home** screen with 5-card slider (inner dots), **Find My Device** CTA, 2-line Terms/Privacy notice, and floating Settings gear; unified **Quick Setup / Choose Device** bottom sheet (1-device 5-segment circular signal ring + color-coded chip, 2+ signal bars + chevron, `All Devices` → full page without 3-dot menu); **SettingsActivity** (`General Settings`: Default Gallery View, Default Sort Order, Haptic Feedback, Clear Thumbnail Cache; `Diagnostic Logs` `Start`/`Stop` → native `.log.gz` Share Sheet; `About App`, `Supported Devices`, `Contributors & Credits` verified against GitHub, `Privacy & Legal`, `Creator` links). Removed Diagnostic logs card from **Info** tab, switched **GPS Sync** to `Start`/`Stop`, hid active-session ribbon from **Gallery**, and routed Gallery Back + Disconnect straight to **Home**. |

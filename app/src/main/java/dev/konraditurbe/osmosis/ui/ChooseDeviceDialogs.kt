@@ -18,7 +18,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import dev.konraditurbe.osmosis.R
 
-/** Overflow popup menu and About DJI Mate bottom sheet for the Choose Device screen. */
+/** Overflow popup menu and About TesserSync bottom sheet for the Choose Device screen. */
 object ChooseDeviceDialogs {
 
     fun showOverflowMenu(

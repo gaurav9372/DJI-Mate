@@ -1,6 +1,6 @@
-# DJI Mate — UI/UX Revamp Roadmap
+# TesserSync — UI/UX Revamp Roadmap
 
-> Living tracker for the **DJI Mate** UI, UX, and performance overhaul — built on top of [`KonradIT/osmosis`](https://github.com/KonradIT/osmosis) (MIT).
+> Living tracker for the **TesserSync** UI, UX, and performance overhaul — built on top of [`KonradIT/osmosis`](https://github.com/KonradIT/osmosis) (MIT).
 > Locked UX rules & screen specs live in [**UX_SPEC.md**](UX_SPEC.md).
 > Upstream's camera/protocol roadmap stays untouched in [ROADMAP.md](ROADMAP.md).
 
@@ -10,15 +10,15 @@
 
 | Field                         | Value                                                                               |
 | ----------------------------- | ----------------------------------------------------------------------------------- |
-| **App Name**                  | DJI Mate                                                                            |
-| **Package / `applicationId`** | `dev.gaurav9372.djimate` *(installs side-by-side with Osmosis)*                     |
+| **App Name**                  | TesserSync                                                                            |
+| **Package / `applicationId`** | `dev.gaurav9372.tessersync` *(installs side-by-side with Osmosis)*                     |
 | **Namespace**                 | `dev.konraditurbe.osmosis` *(kept intact for clean upstream merges)*                |
-| **Fork Repo (`origin`)**      | `https://github.com/gaurav9372/DJI-Mate`                                            |
+| **Fork Repo (`origin`)**      | `https://github.com/gaurav9372/TesserSync`                                            |
 | **Upstream (`upstream`)**     | `https://github.com/KonradIT/osmosis` *(read-only — push set to `no_push`)*         |
 | **Active Branch**             | `main` *(single local branch, pushed to `origin/main`)*                             |
 | **Base Version**              | `1.6.1-rc2` (`versionCode 47`)                                                      |
 | **Target Hardware**           | DJI Osmo Action 5 Pro *(primary)* — all `main`-branch Osmo cameras remain supported |
-| **Build Status**              | Android revamp built & installed on Galaxy A55 (`dev.gaurav9372.djimate`, 0 crashes) |
+| **Build Status**              | Android revamp built & installed on Galaxy A55 (`dev.gaurav9372.tessersync`, 0 crashes) |
 | **Current Phase**             | Phase 3 complete — real-camera QA & polish                                          |
 | **Test Device**               | Samsung Galaxy A55 (`SM-A556E`, Android 17 / API 37)                                |
 | **Last Updated**              | 2026-12-27                                                                          |
@@ -72,8 +72,8 @@
 
 ### Setup & Baseline
 - [x] Inspect `KonradIT/osmosis` (MIT, Kotlin + Android Views, `compileSdk 36`, `main` branch for Action 5 Pro)
-- [x] Fork to `gaurav9372/DJI-Mate` and lock `upstream` to `no_push`
-- [x] Configure separate `applicationId` (`dev.gaurav9372.djimate`) and `app_name` (`DJI Mate`) for side-by-side install
+- [x] Fork to `gaurav9372/TesserSync` and lock `upstream` to `no_push`
+- [x] Configure separate `applicationId` (`dev.gaurav9372.tessersync`) and `app_name` (`TesserSync`) for side-by-side install
 - [x] Verify baseline debug APK builds cleanly (`app-debug.apk`, 12.23 MB)
 - [x] Consolidate onto single local `main` branch and push baseline commit (`a0f80b5`)
 - [x] Create `REVAMP_ROADMAP.md` and rename `README.md` → `About.md` (leaving `README.md` empty for now)
@@ -92,7 +92,7 @@
 
 ### Phase 2 — Navigation, Connection & Download UX
 - [x] Clean flat `54dp` title bars across Choose Device, Gallery, Queue, and Info (elevated `#12151A` surface matching tab bar + `1dp` `#222730` divider)
-- [x] Move `"Save logs"` and `"About DJI Mate"` into overflow menu / Info → Tools
+- [x] Move `"Save logs"` and `"About TesserSync"` into overflow menu / Info → Tools
 - [x] Replace oversized always-visible `StatusPillView` with flat dynamic battery indicator in Gallery & full status cards in Info
 - [x] Simplify flow by removing intermediate Choose Mode screen (**tap online camera → 4-step sheet → Gallery**; long-press saved card → **Forget camera**)
 - [x] Add a **step-by-step connection bottom sheet** (`sheet_connecting.xml`: pairing → waking AP → joining Wi-Fi → loading media)
@@ -124,7 +124,7 @@
 
 | Date | Commit / Milestone | Notes |
 | --- | --- | --- |
-| 2026-12-27 | `a0f80b5` | Forked `KonradIT/osmosis` as `gaurav9372/DJI-Mate`, configured side-by-side `applicationId` (`dev.gaurav9372.djimate`) and `DJI Mate` label, verified debug build on `main` |
+| 2026-12-27 | `a0f80b5` | Forked `KonradIT/osmosis` as `gaurav9372/TesserSync`, configured side-by-side `applicationId` (`dev.gaurav9372.tessersync`) and `TesserSync` label, verified debug build on `main` |
 | 2026-12-27 | Docs | Completed full UI/UX/performance audit; added `REVAMP_ROADMAP.md` and updated `README.md` |
 | 2026-12-27 | Phase 1 | Locked Option A (Cinema Slate + Action Amber); upgraded deps + ViewBinding, Coil + 64 MB disk cache, payload grid updates + async DiffUtil, rounded 1:1 tiles, smooth transitions, collapsed dead gaps, scoped `FLAG_KEEP_SCREEN_ON` |
 | 2026-12-27 | Fix | Fixed Cameras & Gallery screens overlapping after connect (`mainRoot` converted from `LinearLayout` to full-screen `FrameLayout` with deterministic crossfade); added `MaterialToolbar` with Back arrow on Gallery screen |
@@ -134,3 +134,10 @@
 | 2026-12-27 | `c6cd963` | Added `DownloadService` (`dataSync` FGS), 10-frame Trim filmstrip, animated `PhotoZoom`, refactored `MainActivity.kt` (`-246` lines into 4 focused modules), fixed 10 critical bugs |
 | 2026-12-27 | Polish & Perf | Safe connection speedups (`3000ms → 400ms`, `CONNECTION_PRIORITY_HIGH`, stage timing logs), 3-step Connection Sheet + pulsing `GallerySkeletonView`, Gallery pinch-to-resize columns, swipe left/right between 3 tabs, video Mute/Unmute toggle, Filter `NestedScrollView` fix, fast disconnect detection + `DisconnectedSheet`, 15 bug fixes, and RAM/perf pass (`RGB_565`, 15% Coil cap, `onTrimMemory`, paused thumb fetches during downloads, `DiffUtil` in Queue, `recycledViewPool` tuning) |
 | 2026-12-27 | Multi-select & Swipe | Added day-section select-all checkbox before Gallery date headers in multi-select (`item_media_header.xml`, `MediaGridAdapter.kt`); cancelled underlying card clicks during horizontal tab swipes (`ACTION_CANCEL` in `dispatchTouchEvent`) |
+
+## Planned / Backlog
+
+- **Custom Download Folder (Option B — SAF / `ACTION_OPEN_DOCUMENT_TREE`):**
+  - Keep `MediaStore` (`DCIM/TesserSync`) as the fast default so downloads show immediately in Gallery apps with zero extra permissions.
+  - Add a system folder picker in **Settings → General Settings** with `takePersistableUriPermission(...)` so users can save directly to any folder or phone MicroSD card, plus a one-tap **Reset to default** option.
+  - Update `MediaDownloader.kt`, `FrameCapture.kt`, `MediaGridAdapter.kt` (cached SAF filename set for fast "Saved" badges), `DownloadService.kt`, `DownloadSummarySheet.kt`, `DisconnectedSheet.kt`, and `MediaPreviewActivity.kt` to use a dynamic folder label and gracefully fall back if the SD card/folder is removed.

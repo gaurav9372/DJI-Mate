@@ -53,7 +53,7 @@ object DownloadSummarySheet {
             setPadding(0, px(14), 0, px(4))
         })
         box.addView(TextView(activity).apply {
-            text = "Saved to DCIM/DJI Mate on your phone."
+            text = "Saved to DCIM/TesserSync on your phone."
             gravity = Gravity.CENTER
             setTextColor(ContextCompat.getColor(activity, R.color.osmo_muted))
             textSize = 13f

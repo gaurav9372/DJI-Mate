@@ -288,8 +288,8 @@ class MediaDownloader(
     }
 
     companion object {
-        const val MEDIA_DIR = "DCIM/DJI Mate"
-        const val DOWNLOAD_DIR = "Download/DJI Mate"
+        const val MEDIA_DIR = "DCIM/TesserSync"
+        const val DOWNLOAD_DIR = "Download/TesserSync"
 
         /**
          * Total attempts allowed per whole-file job, productive or not — a runaway guard, not a budget.

@@ -656,7 +656,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         row("File size", if (f.sizeBytes > 0) humanSize(f.sizeBytes) else "—")
         if (f.isVideo && f.durationSec > 0) row("Duration", mmss(f.durationSec * 1000L))
         if (f.dateTaken.isNotBlank()) row("Date", f.dateTaken)
-        row("Status", if (downloadedCache[f.name] == true) "Saved in DCIM/DJI Mate" else "On camera only")
+        row("Status", if (downloadedCache[f.name] == true) "Saved in DCIM/TesserSync" else "On camera only")
         box.addView(com.google.android.material.button.MaterialButton(this).apply {
             text = getString(android.R.string.ok)
             isAllCaps = false
@@ -920,7 +920,7 @@ class MediaPreviewActivity : AppCompatActivity() {
     }
 
     /**
-     * Save the full-res frame at the paused position as a JPEG in DCIM/DJI Mate (see [FrameCapture]).
+     * Save the full-res frame at the paused position as a JPEG in DCIM/TesserSync (see [FrameCapture]).
      */
     private fun captureFrame() {
         if (capturing || isVideoPlaying()) return

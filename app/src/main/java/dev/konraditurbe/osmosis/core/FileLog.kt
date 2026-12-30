@@ -53,7 +53,7 @@ object FileLog {
                 val dir = logsDir(ctx)
                 dir.listFiles { f -> f.isFile && f.name.endsWith(".log") }
                     ?.sortedByDescending { it.lastModified() }?.drop(KEEP - 1)?.forEach { it.delete() }
-                val name = "osmosis_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.log"
+                val name = "tessersync_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.log"
                 val f = File(dir, name)
                 file = f
                 writer = BufferedWriter(FileWriter(f, true))

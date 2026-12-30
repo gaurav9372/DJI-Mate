@@ -1,9 +1,9 @@
-# DJI Mate
+# TesserSync
 
 A modernized Android client for wireless media offloading from DJI Osmo cameras — forked from [**Osmosis**](https://github.com/KonradIT/osmosis) by Konrad Iturbe with a focus on smoother performance, cleaner UI, and better usability (primarily tested for **DJI Osmo Action 5 Pro**).
 
 > **No DJI SDK dependencies, no logins, no cloud telemetry, no activation servers.**
-> Installs **side-by-side** with the official Osmosis app thanks to a separate `applicationId` (`dev.gaurav9372.djimate`).
+> Installs **side-by-side** with the official Osmosis app thanks to a separate `applicationId` (`dev.gaurav9372.tessersync`).
 
 ---
 
@@ -14,6 +14,7 @@ Track current progress, audit findings, and the phased UI/UX redesign plan in [*
 - **Branch:** `main` (fork of `KonradIT/osmosis`, with `upstream` set read-only)
 - **Base version:** Osmosis `1.6.1-rc2` (`versionCode 47`)
 - **Primary camera:** DJI Osmo Action 5 Pro
+- **UI/UX:** Cinema Slate + Action Amber dark-first theme — minimal **Home** screen (animated dot-grid background + feature slider), unified **Find My Device** bottom sheet (Quick Setup + 1-device segmented signal ring / multi-device list), and **Settings** (`General Settings`, `Diagnostic Logs` `.log.gz` share, `About App`, `Supported Devices`, `Contributors & Credits`, `Privacy & Legal`, `Creator`)
 - **Upstream protocol roadmap:** [ROADMAP.md](ROADMAP.md)
 - **Reverse-engineered DUML protocol docs:** [MEDIA_PROTOCOL.md](MEDIA_PROTOCOL.md)
 
@@ -45,7 +46,7 @@ Works on the same hardware supported by `KonradIT/osmosis` `main`:
 ## Getting Started
 
 1. Enable **Bluetooth** and **Wi-Fi** on your phone and grant the prompted permissions.
-2. Power on your camera, open **DJI Mate**, and tap it in the **Cameras** list.
+2. Power on your camera, open **TesserSync**, and tap it in the **Cameras** list.
 3. Approve the pairing prompt on the camera screen (shown as `OSMO`).
 4. Approve the Android **"Join Wi-Fi"** dialog when prompted.
 5. Browse, preview, trim, and queue clips — tap **Download** to save them to your gallery.
@@ -82,7 +83,7 @@ git merge upstream/main
 
 ## Credits & License
 
-DJI Mate is a fork of [**Osmosis**](https://github.com/KonradIT/osmosis) by **Konrad Iturbe** and builds on the open-source reverse-engineering work documented there (including [dji-remote](https://github.com/dimadesu/dji-remote), [osmo-download](https://github.com/SemiConscious/osmo-download), [DJI-Wifi-Connect](https://github.com/sniffingpickles/DJI-Wifi-Connect), [lib-osmo-ble](https://github.com/yigitkonur/lib-osmo-ble), [dji_protocol](https://github.com/samuelsadok/dji_protocol), [reverse-engineering-dji](https://github.com/xaionaro/reverse-engineering-dji), and DJI's [Osmo-GPS-Controller-Demo](https://github.com/dji-sdk/Osmo-GPS-Controller-Demo)).
+TesserSync is a fork of [**Osmosis**](https://github.com/KonradIT/osmosis) by **Konrad Iturbe** and builds on the open-source reverse-engineering work documented there (including [dji-remote](https://github.com/dimadesu/dji-remote), [osmo-download](https://github.com/SemiConscious/osmo-download), [DJI-Wifi-Connect](https://github.com/sniffingpickles/DJI-Wifi-Connect), [lib-osmo-ble](https://github.com/yigitkonur/lib-osmo-ble), [dji_protocol](https://github.com/samuelsadok/dji_protocol), [reverse-engineering-dji](https://github.com/xaionaro/reverse-engineering-dji), and DJI's [Osmo-GPS-Controller-Demo](https://github.com/dji-sdk/Osmo-GPS-Controller-Demo)).
 
 Licensed under the [**MIT License**](LICENSE.txt) — `Copyright (c) 2026 Konrad Iturbe`.
 

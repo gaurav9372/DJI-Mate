@@ -22,7 +22,7 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Pulls one full-resolution frame out of a clip that is still **on the camera** and saves it as a JPEG
- * next to the photos (`DCIM/DJI Mate`). Nothing else of the clip is downloaded.
+ * next to the photos (`DCIM/TesserSync`). Nothing else of the clip is downloaded.
  *
  * Same trick as the trimmed download: [MediaExtractor] speaks HTTP and range-requests, so pointed at
  * the full-res `.MP4` it fetches the `moov` and then only the samples it is asked for. We seek to the
@@ -247,7 +247,7 @@ class FrameCapture(
 
     // ---- save -----------------------------------------------------------------
 
-    /** Write [jpeg] into DCIM/DJI Mate as a pending item, then publish it. */
+    /** Write [jpeg] into DCIM/TesserSync as a pending item, then publish it. */
     private fun save(jpeg: ByteArray, displayName: String): Uri? {
         val resolver = context.contentResolver
         val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI

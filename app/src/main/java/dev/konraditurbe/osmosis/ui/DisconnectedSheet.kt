@@ -73,7 +73,7 @@ object DisconnectedSheet {
         }
         note.addView(TextView(activity).apply {
             text = if (hadActiveDownload) {
-                "Your active download was stopped. Any files already saved remain in DCIM/DJI Mate."
+                "Your active download was stopped. Any files already saved remain in DCIM/TesserSync."
             } else {
                 "Power the camera back on near your phone to reconnect automatically."
             }

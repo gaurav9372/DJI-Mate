@@ -235,7 +235,7 @@ class DownloadService : Service() {
             failed > 0 -> "Downloaded $saved file(s) ($failed failed)"
             else -> "Downloaded $saved file(s)"
         }
-        val body = if (cancelled) "$saved saved before cancelling" else "Saved to DCIM/DJI Mate"
+        val body = if (cancelled) "$saved saved before cancelling" else "Saved to DCIM/TesserSync"
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -267,7 +267,7 @@ class DownloadService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "dji_mate_downloads"
+        private const val CHANNEL_ID = "tessersync_downloads"
         private const val NOTIF_ID = 2041
         private const val DONE_NOTIF_ID = 2042
         const val ACTION_CANCEL = "dev.konraditurbe.osmosis.ACTION_CANCEL_DOWNLOAD"
