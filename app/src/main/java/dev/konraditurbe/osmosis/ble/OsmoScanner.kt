@@ -29,11 +29,13 @@ class OsmoScanner(
 
     private var scanning = false
     private var continuous = false
+    private var lowLatency = false
     private var results = CameraScanResults()
 
     fun isScanning() = scanning
+    fun isLowLatency() = lowLatency
 
-    fun start(continuous: Boolean = false) {
+    fun start(continuous: Boolean = false, lowLatency: Boolean = !continuous) {
         val scanner = adapter.bluetoothLeScanner
         if (scanner == null) {
             listener.onLog("Scan: no LE scanner (is Bluetooth on?)")
@@ -41,14 +43,20 @@ class OsmoScanner(
         }
         if (scanning) stop()
         this.continuous = continuous
+        this.lowLatency = lowLatency
         results = CameraScanResults()
         scanning = true
         val settings = ScanSettings.Builder()
-            .setScanMode(if (continuous) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setScanMode(if (lowLatency) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED)
             .build()
         try {
             scanner.startScan(null, settings, cb)
-            listener.onLog(if (continuous) "Scan: started (continuous balanced)" else "Scan: started")
+            val modeLabel = when {
+                continuous && lowLatency -> "continuous low-latency"
+                continuous -> "continuous balanced"
+                else -> "low-latency"
+            }
+            listener.onLog("Scan: started ($modeLabel)")
         } catch (t: Throwable) {
             scanning = false
             listener.onLog("Scan: startScan failed (${t.javaClass.simpleName}: ${t.message})")

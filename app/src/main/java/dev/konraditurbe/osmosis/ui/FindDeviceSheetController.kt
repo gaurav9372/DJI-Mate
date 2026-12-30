@@ -36,7 +36,8 @@ class FindDeviceSheetController(
     private val getNearbyDevices: () -> List<SheetDevice>,
     private val onRefresh: () -> Unit,
     private val onOpenAllDevices: () -> Unit,
-    private val onPickDevice: (SheetDevice) -> Unit
+    private val onPickDevice: (SheetDevice) -> Unit,
+    private val onDismiss: () -> Unit = {}
 ) {
     private var dialog: BottomSheetDialog? = null
     private var root: View? = null
@@ -51,6 +52,7 @@ class FindDeviceSheetController(
             sheet.setOnDismissListener {
                 dialog = null
                 root = null
+                onDismiss()
             }
             dialog = sheet
         }

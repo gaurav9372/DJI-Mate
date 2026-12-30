@@ -744,11 +744,14 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     private val pruneStaleRunnable = object : Runnable {
         override fun run() {
             if (isFinishing || isDestroyed) return
+            val sheetOpen = findDeviceSheet?.isShowing() == true
+            val selectorOpen = selectorGroup.visibility == View.VISIBLE
             if (!connecting && !offloadMode && !GpsSyncState.locked && !rtmpBusy && !rtmpStreaming &&
-                selectorGroup.visibility == View.VISIBLE
+                (selectorOpen || sheetOpen)
             ) {
                 val now = android.os.SystemClock.elapsedRealtime()
-                val stale = lastSeenMs.filterValues { now - it > 4_000L }.keys.toList()
+                val staleMs = if (scanner?.isLowLatency() == true) 1_500L else 2_500L
+                val stale = lastSeenMs.filterValues { now - it > staleMs }.keys.toList()
                 if (stale.isNotEmpty()) {
                     stale.forEach { mac ->
                         discovered.remove(mac)
@@ -758,19 +761,22 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                     rebuildCameraList()
                 }
             }
-            main.postDelayed(this, 1_000L)
+            val nextDelay = if (sheetOpen || selectorOpen) 250L else 500L
+            main.postDelayed(this, nextDelay)
         }
     }
 
     override fun onStart() {
         super.onStart()
         dev.konraditurbe.osmosis.rsdk.GpsSyncState.addListener(gpsStateListener)
-        main.postDelayed(pruneStaleRunnable, 1_000L)
-        if (selectorGroup.visibility == View.VISIBLE &&
+        main.removeCallbacks(pruneStaleRunnable)
+        main.postDelayed(pruneStaleRunnable, 250L)
+        val sheetOpen = findDeviceSheet?.isShowing() == true
+        if ((selectorGroup.visibility == View.VISIBLE || sheetOpen) &&
             !connecting && !GpsSyncState.locked && !rtmpBusy && !rtmpStreaming &&
             isBtEnabled() && hasNearbyPerms() && scanner?.isScanning() != true
         ) {
-            startCameraScan(select = true)
+            startCameraScan(select = true, lowLatency = sheetOpen)
         }
     }
 
@@ -1046,7 +1052,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     // (see CameraShortcuts / onHit). Cleared once consumed.
     private var autoPickMac: String? = null
 
-    private fun startCameraScan(select: Boolean, pick: String? = null) {
+    private fun startCameraScan(select: Boolean, pick: String? = null, lowLatency: Boolean = false) {
         val adapter = btAdapter ?: run { logLine("No Bluetooth adapter."); toast(getString(R.string.no_bluetooth)); return }
         if (!adapter.isEnabled) { promptEnableBluetooth(select, pick); return }
         val missing = requiredPerms().filter {
@@ -1061,10 +1067,10 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         scanBurstActive = true
         main.removeCallbacks(scanBurstEnd)
         main.postDelayed(scanBurstEnd, 3_500L)
-        if (scanner?.isScanning() != true) {
-            val s = OsmoScanner(adapter, this)
-            scanner = s
-            s.start(continuous = true)
+        val existing = scanner
+        if (existing?.isScanning() != true || existing.isLowLatency() != lowLatency) {
+            val s = existing ?: OsmoScanner(adapter, this).also { scanner = it }
+            s.start(continuous = true, lowLatency = lowLatency)
         }
         rebuildCameraList()
         if (pick != null) {
@@ -3007,7 +3013,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 }
             },
             onRefresh = {
-                startCameraScan(select = false)
+                startCameraScan(select = false, lowLatency = true)
                 toast("Refreshing nearby devices…")
             },
             onOpenAllDevices = {
@@ -3024,11 +3030,18 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 } else {
                     toast("Camera went out of range — please refresh")
                 }
+            },
+            onDismiss = {
+                if (!connecting && homeGroup.visibility == View.VISIBLE &&
+                    scanner?.isLowLatency() == true && isSetupReady()
+                ) {
+                    startCameraScan(select = false, lowLatency = false)
+                }
             }
         )
 
         findViewById<View>(R.id.btnFindMyDevice).setOnClickListener {
-            if (isSetupReady()) startCameraScan(select = false)
+            if (isSetupReady()) startCameraScan(select = false, lowLatency = true)
             findDeviceSheet?.show()
         }
     }
