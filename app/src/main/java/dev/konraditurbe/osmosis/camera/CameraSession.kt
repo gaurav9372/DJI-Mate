@@ -695,7 +695,7 @@ class CameraSession(
         val defects = LinkedHashMap<Int, String>()
         for (ctr in listOf(SD_QUERY_CTR, INTERNAL_QUERY_CTR)) {
             val defect = when {
-                manifestBytes(first, requestCtr = ctr).isEmpty() && ctr == SD_QUERY_CTR ->
+                manifestBytes(first, requestCtr = ctr).isEmpty() && ctr == SD_QUERY_CTR && !sdConfirmedEmpty ->
                     "answered empty (it may not have been mounted yet)"
                 else -> seqDamage(first, ctr)?.let { "corrupt — $it" }
             }
@@ -727,6 +727,9 @@ class CameraSession(
             val still = seqDamage(again, ctr, from)
             val elapsedMs = (System.nanoTime() - started) / 1_000_000
             log("datalink: $name retry -> $n record(s) in $elapsedMs ms" + (still?.let { " (still $it — keeping what arrived)" } ?: ""))
+            if (ctr == SD_QUERY_CTR && n == 0) {
+                sdConfirmedEmpty = true
+            }
         }
         return stripDamagedChunks(blob.toByteArray(), marks)
     }
@@ -1531,7 +1534,11 @@ class CameraSession(
      * a caller that closes and immediately re-opens must not be stalled, and a missed leave costs
      * nothing worse than a camera sitting in playback until it sleeps.
      */
+    @Volatile private var sessionClosed = false
+    @Volatile private var sdConfirmedEmpty = false
+
     override fun close() {
+        sessionClosed = true
         if (playbackHeld && keepAliveOn) {
             releasePlaybackOnExit = true
             keepAliveOn = false
@@ -1728,23 +1735,34 @@ class CameraSession(
             // playback active, and a camera that has drifted out of it answers nothing — which then
             // costs a fresh-session fallback.
             runCommand(0x02, 0x0C, hex("01010001"), receiverType = 0x01, receiverId = 0, timeoutMs = 1500)
-            log("datalink: FAVORITE(inline) 0x02/0xbf handle=0x%08x on=%b".format(handle, on))
+            log("datalink: FAVORITE(inline) 0x02/0xbf handle=0x%08x on=%b payload=%s".format(
+                handle, on, payload.joinToString("") { "%02x".format(it) }
+            ))
             val reply = runCommand(0x02, 0xbf, payload, receiverType = 0x01, receiverId = 0)
             val status = reply?.let {
                 if (it.size >= 2) (it[0].toInt() and 0xFF) or ((it[1].toInt() and 0xFF) shl 8) else it[0].toInt() and 0xFF
             }
-            log("datalink: FAVORITE(inline) status=${status?.let { "0x%04x".format(it) } ?: "no reply"}")
+            val replyHex = reply?.joinToString("") { "%02x".format(it) } ?: "null"
+            log("datalink: FAVORITE(inline) status=${status?.let { "0x%04x".format(it) } ?: "no reply"} reply=$replyHex")
             if (status == 0) return true
         }
 
         // Fallback: fresh registered session (the pre-#12 path), kept until inline is proven everywhere.
+        if (sessionClosed) {
+            log("datalink: favorite skipped fallback (session closed)")
+            return false
+        }
         val ip = tx.peerIp ?: return false
         keepAliveOn = false
         Thread.sleep(600)                // let the keep-alive loop finish its recv and exit
+        if (sessionClosed) {
+            log("datalink: favorite cancelled after sleep (session closed)")
+            return false
+        }
         tx.close()                       // free udp/$port for the fresh session
         val ok = runCatching { freshSessionFavorite(ip, handle, on) }
             .getOrElse { log("datalink: favorite session error: ${it.message}"); false }
-        if (tx.isOpen) runCatching { startKeepAlive() }
+        if (!sessionClosed && tx.isOpen) runCatching { startKeepAlive() }
         return ok
     }
 
@@ -2482,8 +2500,12 @@ class CameraSession(
         // photos a `fe 19 06` variant); the resolution index is at marker-1 (video header only).
         // Prefer the signature read where the record has one: it is the only thing that works on a
         // body whose stills carry no marker, and it agreed with the marker read everywhere both fired.
-        val starred = starFlagBySignature(bytes, selfPos.takeIf { it >= 0 } ?: lo, hi)
-            ?: starFlag(bytes, lo, hi)
+        val recEnd = if (hasMarker) nextHead(bytes, head, hi) else hi
+        val sigStar = starFlagBySignature(bytes, selfPos.takeIf { it >= 0 } ?: lo, recEnd)
+        val starred = sigStar ?: starFlag(bytes, lo, recEnd)
+        if (starred && sigStar == null) {
+            log("datalink: starred via marker fallback (selfPos=$selfPos, recEnd=$recEnd)")
+        }
         val resIndex = if (isVideo && hasMarker && head + 7 < bytes.size)
             bytes[head + 7].toInt() and 0xFF else -1
         val resolution = if (resIndex >= 0) resolutionForIndex(resIndex) else photoRes
@@ -2579,7 +2601,10 @@ class CameraSession(
         while (q <= end) {
             var k = 0
             while (k < STAR_SIG.size && bytes[q + k] == STAR_SIG[k]) k++
-            if (k == STAR_SIG.size) return (bytes[q + STAR_SIG.size].toInt() and 0xFF) == 1
+            if (k == STAR_SIG.size) {
+                val v = bytes[q + STAR_SIG.size].toInt() and 0xFF
+                return if (v == 0 || v == 1) v == 1 else null
+            }
             q++
         }
         return null

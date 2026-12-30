@@ -3406,6 +3406,11 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             var failCount = 0
             val failed = mutableListOf<Pair<String, Boolean>>()
             for ((f, h, prev) in toChange) {
+                if (datalink !== dl) {
+                    failCount++
+                    failed.add(f.path to prev)
+                    continue
+                }
                 val ok = runCatching { dl.setFavorite(h, targetStarred) }.getOrDefault(false)
                 if (ok) {
                     okCount++
