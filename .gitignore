@@ -42,3 +42,12 @@ REVAMP_ROADMAP.md
 About.md
 UX_SPEC.md
 ROADMAP.md
+
+# Upstream / local-only extras (kept locally only)
+screenshots/
+fastlane/
+MEDIA_PROTOCOL.md
+tools/
+dump-logs.sh
+.vscode/
+docs/
