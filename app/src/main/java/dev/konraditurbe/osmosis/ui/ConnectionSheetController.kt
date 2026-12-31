@@ -8,8 +8,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import dev.konraditurbe.osmosis.R
 
 /**
- * Owns the 3-step Connection Bottom Sheet shown over Choose Device while establishing the link:
- * pairing -> waking AP -> joining Wi-Fi. Media loading happens directly inside Gallery.
+ * Owns the 4-step Connection Bottom Sheet shown over Choose Device until the media list is ready:
+ * pairing -> Wi-Fi -> camera session -> media library. Gallery opens directly populated with real tiles.
  */
 class ConnectionSheetController(
     private val activity: Activity,
@@ -36,7 +36,7 @@ class ConnectionSheetController(
         val view = activity.layoutInflater.inflate(R.layout.sheet_connecting, null)
         view.findViewById<TextView>(R.id.connSheetTitle).text = "Connecting to $modelName"
         view.findViewById<TextView>(R.id.connSheetSub).text = "$ssid · Keep phone & camera close together"
-        view.findViewById<TextView>(R.id.connDesc1).text = "Pairing with $ssid"
+        view.findViewById<TextView>(R.id.connDesc1).text = "Tap Accept on camera screen if prompted"
         val dlg = BottomSheetDialog(activity)
         dlg.setContentView(view)
         dlg.setCancelable(true)
@@ -51,7 +51,7 @@ class ConnectionSheetController(
         contentView = view
         dlg.show()
         updateSteps(3)
-        timeoutHandler.postDelayed(timeoutRunnable, 30_000L)
+        timeoutHandler.postDelayed(timeoutRunnable, 45_000L)
     }
 
     fun dismiss() {
@@ -66,15 +66,16 @@ class ConnectionSheetController(
     fun updateSteps(pct: Int) {
         val v = contentView ?: return
         val activeIdx = when {
-            pct < 28 -> 0
-            pct < 35 -> 1
-            else -> 2
+            pct < 35 -> 0
+            pct < 58 -> 1
+            pct < 79 -> 2
+            else -> 3
         }
-        val stepIds = intArrayOf(R.id.connStep1, R.id.connStep2, R.id.connStep3)
-        val circleIds = intArrayOf(R.id.connCircle1, R.id.connCircle2, R.id.connCircle3)
+        val stepIds = intArrayOf(R.id.connStep1, R.id.connStep2, R.id.connStep3, R.id.connStep4)
+        val circleIds = intArrayOf(R.id.connCircle1, R.id.connCircle2, R.id.connCircle3, R.id.connCircle4)
         val onAccent = ContextCompat.getColor(activity, R.color.osmo_on_accent)
         val ink = ContextCompat.getColor(activity, R.color.osmo_ink)
-        for (i in 0..2) {
+        for (i in stepIds.indices) {
             val row = v.findViewById<View>(stepIds[i])
             val circle = v.findViewById<TextView>(circleIds[i])
             when {

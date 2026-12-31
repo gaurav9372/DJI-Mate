@@ -463,6 +463,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         loadingManifest = false
         galSkeleton.hide()
         hideGalleryLoadBar()
+        dismissConnectionSheet()
         datalink?.close()
         apJoiner?.release()
         grid.adapter = null
@@ -2039,15 +2040,12 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                     setConnectProgress(58) // WiFi joined + bound
                     gattClient?.setConnectionPriority(android.bluetooth.BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
                     logLine("WiFi link: ip=${ip4?.hostAddress} gateway=$gateway")
-                    // Dismiss the 3-step connection sheet now and show pulsing skeleton grid inside Gallery.
+                    // Keep the 4-step connection sheet open through session setup & media list loading
+                    // so Gallery opens directly populated with real tiles (no blank skeleton flash).
                     loadingManifest = true
-                    dismissConnectionSheet()
-                    switchToGrid()
                     galSwipeRefresh.isRefreshing = false
                     galSwipeRefresh.isEnabled = false
                     galEmptyWrap.visibility = View.GONE
-                    galSkeleton.show(gridColumns())
-                    showGalleryLoadIndeterminate()
                     startDatalink()
                 }
             }
@@ -2252,6 +2250,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         loadingManifest = false
         galSkeleton.hide()
         hideGalleryLoadBar()
+        dismissConnectionSheet()
         galSwipeRefresh.isRefreshing = false
         galSwipeRefresh.isEnabled = adapter?.selectMode != true
         findViewById<View>(R.id.btnGalEmptyAction).visibility = View.VISIBLE
@@ -3741,7 +3740,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         val apply = {
             connectBar.visibility = View.GONE
             when {
-                pct <= 0 || pct >= 58 -> dismissConnectionSheet()
+                pct <= 0 || pct >= 100 -> dismissConnectionSheet()
                 else -> if (connSheetController.isShowing) updateConnectionSheetSteps(pct)
             }
             updateKeepScreenOn()
