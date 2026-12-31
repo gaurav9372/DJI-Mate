@@ -498,6 +498,7 @@ class MediaGridAdapter(
     inner class ItemVH(v: View, private val isList: Boolean) : RecyclerView.ViewHolder(v) {
         private val card: MaterialCardView = v.findViewById(R.id.mediaCard)
         private val thumb: ImageView = v.findViewById(R.id.thumb)
+        private val thumbSkeleton: View? = v.findViewById(R.id.thumbSkeleton)
         private val name: TextView = v.findViewById(R.id.name)
         private val listTitle: TextView? = v.findViewById(R.id.listTitle)
         private val listSize: TextView? = v.findViewById(R.id.listSize)
@@ -540,7 +541,7 @@ class MediaGridAdapter(
 
         fun bind(f: CameraFile) {
             file = f
-            loader.load(f.thumbUrlPath(), thumb)
+            loader.load(f.thumbUrlPath(), thumb, thumbSkeleton)
             if (isList) {
                 listTitle?.text = f.name
                 listSize?.text = formatSize(f.sizeBytes)

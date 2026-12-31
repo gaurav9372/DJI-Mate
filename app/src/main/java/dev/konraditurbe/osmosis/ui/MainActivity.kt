@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     private lateinit var galLockBanner: TextView
     private lateinit var galEmptyWrap: View
     private lateinit var galSkeleton: GallerySkeletonView
+    private lateinit var galLoadBar: com.google.android.material.progressindicator.LinearProgressIndicator
     private lateinit var galDlRibbon: View
     private lateinit var galDlRibbonFill: View
     private lateinit var galDlRibbonFiles: TextView
@@ -461,6 +462,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         }
         loadingManifest = false
         galSkeleton.hide()
+        hideGalleryLoadBar()
         datalink?.close()
         apJoiner?.release()
         grid.adapter = null
@@ -1282,6 +1284,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         bleDroneSerial = null
         offloadMode = false; offloadTriggered = false; connecting = false; loadingManifest = false
         if (::galSkeleton.isInitialized) galSkeleton.hide()
+        if (::galLoadBar.isInitialized) hideGalleryLoadBar()
         // A stale datalinkStarted would make the next session's first join look like a rejoin and skip
         // startDatalink entirely, leaving the camera connected with no grid.
         wifiUp = false; datalinkStarted = false; wifiRejoins = 0; resumeDownloadOnRejoin = false
@@ -2044,6 +2047,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                     galSwipeRefresh.isEnabled = false
                     galEmptyWrap.visibility = View.GONE
                     galSkeleton.show(gridColumns())
+                    showGalleryLoadIndeterminate()
                     startDatalink()
                 }
             }
@@ -2247,6 +2251,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         // Reaching here = pairing + WiFi + datalink all worked → remember this camera, show the grid.
         loadingManifest = false
         galSkeleton.hide()
+        hideGalleryLoadBar()
         galSwipeRefresh.isRefreshing = false
         galSwipeRefresh.isEnabled = adapter?.selectMode != true
         findViewById<View>(R.id.btnGalEmptyAction).visibility = View.VISIBLE
@@ -2268,6 +2273,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             imageLoader?.shutdown(); imageLoader = null
             metaLoader?.shutdown(); metaLoader = null
             galEmptyWrap.visibility = View.VISIBLE
+            hideGalleryLoadBar()
             updateQueueAndSelectionUi()
             if (!reached) { reportUnreachable(); return }
             // "No media" and "media the camera will not list" look identical on screen, and the
@@ -2315,6 +2321,15 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         metaLoader?.shutdown()
         adapter?.release()
         val loader = ImageLoader(http, ::logLine)
+        loader.onLoadProgress = { pending, completed, total ->
+            if (!loadingManifest) {
+                if (pending > 0 && total > 0) {
+                    showGalleryLoadProgress(completed, total)
+                } else {
+                    fadeOutGalleryLoadBar()
+                }
+            }
+        }
         val ml = MetaLoader(http)
         imageLoader = loader
         metaLoader = ml
@@ -2551,6 +2566,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         galLockBanner = findViewById(R.id.galLockBanner)
         galEmptyWrap = findViewById(R.id.galEmptyWrap)
         galSkeleton = findViewById(R.id.galSkeleton)
+        galLoadBar = findViewById(R.id.galLoadBar)
         galDlRibbon = findViewById(R.id.galDlRibbon)
         galDlRibbonFill = findViewById(R.id.galDlRibbonFill)
         galDlRibbonFiles = findViewById(R.id.galDlRibbonFiles)
@@ -3657,6 +3673,46 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     private var connectT0Ms = 0L
     private var loadingManifest = false
     @Volatile private var refreshInFlight = false
+
+    private fun showGalleryLoadIndeterminate() {
+        if (!::galLoadBar.isInitialized) return
+        galLoadBar.animate().cancel()
+        galLoadBar.isIndeterminate = true
+        galLoadBar.alpha = 1f
+        galLoadBar.visibility = View.VISIBLE
+    }
+
+    private fun showGalleryLoadProgress(completed: Int, total: Int) {
+        if (!::galLoadBar.isInitialized || total <= 0) return
+        galLoadBar.animate().cancel()
+        if (galLoadBar.isIndeterminate) {
+            galLoadBar.isIndeterminate = false
+        }
+        galLoadBar.max = total
+        galLoadBar.setProgressCompat(completed.coerceIn(0, total), true)
+        galLoadBar.alpha = 1f
+        galLoadBar.visibility = View.VISIBLE
+    }
+
+    private fun fadeOutGalleryLoadBar() {
+        if (!::galLoadBar.isInitialized || galLoadBar.visibility != View.VISIBLE) return
+        galLoadBar.animate().cancel()
+        galLoadBar.animate()
+            .alpha(0f)
+            .setDuration(220L)
+            .withEndAction {
+                galLoadBar.visibility = View.GONE
+                galLoadBar.alpha = 1f
+            }
+            .start()
+    }
+
+    private fun hideGalleryLoadBar() {
+        if (!::galLoadBar.isInitialized) return
+        galLoadBar.animate().cancel()
+        galLoadBar.visibility = View.GONE
+        galLoadBar.alpha = 1f
+    }
     private var connectGattMs = 0L
     private var connectPairMs = 0L
     private var connectWifiMs = 0L

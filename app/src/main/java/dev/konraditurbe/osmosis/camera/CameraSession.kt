@@ -713,12 +713,19 @@ class CameraSession(
             val started = System.nanoTime()
             sendListQuery(StoreQuery(ctr, if (ctr == SD_QUERY_CTR) NEWEST_SD else NEWEST_INTERNAL))
             val t = transferByBatch(ctr)
+            val isEmptySdProbe = ctr == SD_QUERY_CTR && manifestBytes(first, requestCtr = ctr).isEmpty()
             for (batch in 0 until 6) {
-                val complete = receiveListBatch(blob, ctr, from, fast = fastSd && ctr == SD_QUERY_CTR, windowMs = 700)
+                val winMs = if (isEmptySdProbe) 500L else 700L
+                val complete = receiveListBatch(blob, ctr, from, fast = fastSd && ctr == SD_QUERY_CTR, windowMs = winMs)
                 if (!tx.isOpen) break
                 holdPlayback()
                 if (!t.released) stepTransfer(t, if (complete) maxOf(batch, 1) else batch, blob.toByteArray(), from)
                 if (complete) break
+                // If an empty-SD probe still receives zero data bytes after 2 short windows (~1s),
+                // stop burning 4.2s waiting on an absent/empty card slot.
+                if (isEmptySdProbe && batch >= 1 && manifestBytes(blob.toByteArray(), requestCtr = ctr, from = from).isEmpty()) {
+                    break
+                }
             }
             val again = blob.toByteArray()
             // Judge the retry by its own frames only: the blob still holds the damaged answer, whose

@@ -66,7 +66,8 @@ data class CameraModel(
             ),
             0x0015 to Product(
                 CameraModel("Osmo Action 5 Pro", verified = true, livestream = true,
-                    djiStreamType = DJI_TYPE_ACTION5_PRO, rsdkDeviceId = 0xFF44),
+                    djiStreamType = DJI_TYPE_ACTION5_PRO, rsdkDeviceId = 0xFF44,
+                    startup = OffloadStartup.FAST_CONTROL_FIRST),
                 "action5", xtraName = "Edge Pro", xtraVerified = true,
                 xtraStartup = OffloadStartup.FAST_CONTROL_FIRST,
             ),

@@ -22,6 +22,14 @@
             android:contentDescription="@string/cd_thumbnail"
             android:scaleType="centerCrop" />
 
+        <!-- Subtle pulsing skeleton overlay shown while this tile's thumbnail loads -->
+        <View
+            android:id="@+id/thumbSkeleton"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/osmo_surface_dim"
+            android:visibility="gone" />
+
         <!-- Per-tile circular download progress ring -->
         <FrameLayout
             android:id="@+id/dlRingWrap"
