@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://tessersync.vercel.app/sitemap.xml

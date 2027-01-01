@@ -3,11 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0E1013" />
   <title>TesserSync: Local Transfers for DJI Cameras</title>
   <meta name="description" content="A simple Android app for DJI cameras. Browse, trim, and download clips over local Wi-Fi, sync GPS, and stream via RTMP with no account." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <meta property="og:title" content="TesserSync: Fast, local transfers for DJI cameras" />
+  <meta property="og:description" content="A simple Android app for DJI cameras. Browse, trim, and download clips over local Wi-Fi, sync GPS, and stream via RTMP with no account." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://tessersync.vercel.app/features-photo.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="canonical" href="https://tessersync.vercel.app/" />
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="stylesheet" href="styles.css" />
@@ -24,7 +31,7 @@
       <nav class="nav" aria-label="Primary">
         <a href="devices.html">Supported Devices</a>
         <a href="credits.html">Credits</a>
-        <a href="https://github.com/gaurav9372/TesserSync" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-github" href="https://github.com/gaurav9372/TesserSync" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="nav-cta" href="https://github.com/gaurav9372/TesserSync/releases" target="_blank" rel="noopener noreferrer">Download</a>
       </nav>
     </div>
@@ -90,7 +97,7 @@
         <div class="features-split">
           <!-- Left side: Full-height static lifestyle photo -->
           <div class="feature-visual">
-            <img src="features-photo.jpg" alt="Outdoor creator reviewing action camera footage on an Android phone at dusk" loading="lazy" />
+            <img src="features-photo.jpg" alt="Outdoor creator reviewing action camera footage on an Android phone at dusk" width="880" height="660" loading="lazy" />
           </div>
 
           <!-- Right side: Heading + Accordion list cards -->
@@ -189,23 +196,23 @@
         </div>
       </div>
 
-      <div class="screens-carousel" id="screensCarousel" aria-label="App screenshots showcase">
+      <div class="screens-carousel" id="screensCarousel" tabindex="0" aria-label="App screenshots showcase">
         <div class="screens-viewport">
           <div class="screens-track" id="screensTrack">
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-1.jpg" alt="TesserSync Home screen" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-2.jpg" alt="TesserSync camera connection screen" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-3.jpg" alt="TesserSync Gallery screen" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-4.jpg" alt="TesserSync Media preview screen" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-5.jpg" alt="TesserSync Queue screen" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-6.jpg" alt="TesserSync Info & Settings screen" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-7.jpg" alt="TesserSync app screen 7" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-8.jpg" alt="TesserSync app screen 8" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-9.jpg" alt="TesserSync app screen 9" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-10.jpg" alt="TesserSync app screen 10" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-11.jpg" alt="TesserSync app screen 11" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-12.jpg" alt="TesserSync app screen 12" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-13.jpg" alt="TesserSync app screen 13" loading="lazy" /></div></div>
-            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-14.jpg" alt="TesserSync app screen 14" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-1.jpg" alt="TesserSync Home screen" width="640" height="1259" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-2.jpg" alt="TesserSync camera connection screen" width="640" height="1259" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-3.jpg" alt="TesserSync Gallery grid screen" width="640" height="1259" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-4.jpg" alt="TesserSync download queue screen" width="640" height="1259" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-5.jpg" alt="TesserSync camera info screen" width="640" height="1259" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-6.jpg" alt="TesserSync settings screen" width="640" height="1259" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-7.jpg" alt="TesserSync Gallery list view screen" width="640" height="1259" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-8.jpg" alt="TesserSync filter and sort options screen" width="640" height="1259" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-9.jpg" alt="TesserSync video preview and trim controls" width="640" height="1259" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-10.jpg" alt="TesserSync photo preview screen" width="640" height="1259" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-11.jpg" alt="TesserSync multi-select batch download screen" width="640" height="1259" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-12.jpg" alt="TesserSync supported devices screen" width="640" height="1259" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-13.jpg" alt="TesserSync about app screen" width="640" height="1259" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-14.jpg" alt="TesserSync credits and licenses screen" width="640" height="1259" loading="lazy" /></div></div>
           </div>
         </div>
 
@@ -324,19 +331,19 @@
           <p class="footer-desc">An indie Android app for DJI cameras. Forked from KonradIT/osmosis under the MIT License.</p>
         </div>
         <div class="footer-col">
-          <h4>App</h4>
+          <h3>App</h3>
           <a href="devices.html">Supported Devices</a>
           <a href="credits.html">Contributors &amp; Credits</a>
           <a href="https://github.com/gaurav9372/TesserSync/releases" target="_blank" rel="noopener noreferrer">Download</a>
         </div>
         <div class="footer-col">
-          <h4>Legal</h4>
+          <h3>Legal</h3>
           <a href="privacy.html">Privacy Policy</a>
           <a href="terms.html">Terms &amp; Disclaimer</a>
           <a href="https://github.com/KonradIT/osmosis/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">MIT License</a>
         </div>
         <div class="footer-col">
-          <h4>Creator</h4>
+          <h3>Creator</h3>
           <a href="https://solidbilla.com/about/" target="_blank" rel="noopener noreferrer">About Me</a>
           <a href="https://solidbilla.com/foundry/" target="_blank" rel="noopener noreferrer">Other Apps</a>
           <a href="https://ko-fi.com/shreyanshgaurav" target="_blank" rel="noopener noreferrer">Buy me a Ko-fi</a>
@@ -378,23 +385,30 @@
       var total = originals.length;
       if (total < 3) return;
 
-      // Clone boundary slides for seamless infinite looping from right to left
+      // Clone boundary slides (eagerly loaded) for seamless infinite looping from right to left
       var CLONE_COUNT = 3;
       for (var i = total - CLONE_COUNT; i < total; i++) {
         var pre = originals[i].cloneNode(true);
         pre.setAttribute('aria-hidden', 'true');
+        var preImg = pre.querySelector('img');
+        if (preImg) preImg.removeAttribute('loading');
         track.insertBefore(pre, track.firstChild);
       }
       for (var j = 0; j < CLONE_COUNT; j++) {
         var post = originals[j].cloneNode(true);
         post.setAttribute('aria-hidden', 'true');
+        var postImg = post.querySelector('img');
+        if (postImg) postImg.removeAttribute('loading');
         track.appendChild(post);
       }
 
       var allSlides = Array.prototype.slice.call(track.children);
       var current = CLONE_COUNT; // index of leftmost visible center slide
       var animating = false;
+      var animSafetyTimer = null;
+      var resizeTimer = null;
       var timer = null;
+      var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       // Build dot indicators
       for (var d = 0; d < total; d++) {
@@ -444,15 +458,8 @@
         });
       }
 
-      function move(delta) {
-        if (animating) return;
-        animating = true;
-        current += delta;
-        updateCarousel(true);
-      }
-
-      track.addEventListener('transitionend', function (e) {
-        if (e.propertyName !== 'transform') return;
+      function finishSlide() {
+        if (animSafetyTimer) { clearTimeout(animSafetyTimer); animSafetyTimer = null; }
         animating = false;
         if (current >= CLONE_COUNT + total) {
           current -= total;
@@ -461,9 +468,28 @@
           current += total;
           updateCarousel(false);
         }
+      }
+
+      function move(delta) {
+        if (animating || document.hidden) return;
+        animating = true;
+        current += delta;
+        updateCarousel(!reducedMotion);
+        if (reducedMotion) {
+          finishSlide();
+        } else {
+          if (animSafetyTimer) clearTimeout(animSafetyTimer);
+          animSafetyTimer = setTimeout(finishSlide, 950);
+        }
+      }
+
+      track.addEventListener('transitionend', function (e) {
+        if (e.propertyName !== 'transform') return;
+        finishSlide();
       });
 
       function startTimer() {
+        if (reducedMotion) return;
         stopTimer();
         timer = setInterval(function () { move(1); }, 3200);
       }
@@ -478,7 +504,50 @@
       nextBtn.addEventListener('click', function () { move(1); restartTimer(); });
       carousel.addEventListener('mouseenter', stopTimer);
       carousel.addEventListener('mouseleave', startTimer);
-      window.addEventListener('resize', function () { updateCarousel(false); });
+
+      // Keyboard arrow support
+      carousel.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1); restartTimer(); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); move(1); restartTimer(); }
+      });
+
+      // Touch swipe support on mobile
+      var touchStartX = 0;
+      var touchStartY = 0;
+      carousel.addEventListener('touchstart', function (e) {
+        if (!e.touches || !e.touches.length) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        stopTimer();
+      }, { passive: true });
+      carousel.addEventListener('touchend', function (e) {
+        if (!e.changedTouches || !e.changedTouches.length) { restartTimer(); return; }
+        var dx = e.changedTouches[0].clientX - touchStartX;
+        var dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+          move(dx < 0 ? 1 : -1);
+        }
+        restartTimer();
+      }, { passive: true });
+
+      // Pause/resume cleanly when tab visibility changes
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+          stopTimer();
+        } else {
+          finishSlide();
+          startTimer();
+        }
+      });
+
+      // Debounced resize reset so layout never gets stuck mid-transition
+      window.addEventListener('resize', function () {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () {
+          finishSlide();
+          updateCarousel(false);
+        }, 120);
+      });
 
       // Initial layout + auto-slide
       updateCarousel(false);

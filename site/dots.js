@@ -12,6 +12,24 @@
   let clusters = [];
   let lastSpawn = 0;
   let raf = null;
+  let inView = true;
+
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((e) => e.isIntersecting);
+        if (visible && !inView) {
+          inView = true;
+          lastSpawn = performance.now();
+          if (!raf) raf = requestAnimationFrame(tick);
+        } else if (!visible) {
+          inView = false;
+        }
+      },
+      { threshold: 0 }
+    );
+    io.observe(canvas);
+  }
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -38,8 +56,8 @@
   }
 
   function tick(now) {
-    if (document.hidden) {
-      raf = requestAnimationFrame(tick);
+    if (!inView || document.hidden) {
+      raf = null;
       return;
     }
     if (now - lastSpawn > 1300) {
@@ -83,8 +101,18 @@
     raf = requestAnimationFrame(tick);
   }
 
+  let resizeTimer = null;
   resize();
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, 120);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && inView && !raf) {
+      lastSpawn = performance.now();
+      raf = requestAnimationFrame(tick);
+    }
+  });
   const t0 = performance.now();
   spawn(t0);
   spawn(t0 - 1100);
