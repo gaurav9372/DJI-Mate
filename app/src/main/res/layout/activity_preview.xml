@@ -105,6 +105,18 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/btnRotate"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/card_ripple"
+            android:contentDescription="Rotate screen"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_lucide_rotate_cw"
+            android:visibility="gone"
+            app:tint="@color/osmo_ink" />
+
+        <ImageButton
             android:id="@+id/btnEdit"
             android:layout_width="40dp"
             android:layout_height="40dp"
@@ -272,13 +284,25 @@
                 </FrameLayout>
             </LinearLayout>
 
-            <!-- Transport row: Save Frame (left) · Prev / Play / Next (center) · Trim toggle (right) -->
+            <!-- Transport row: Trim + Capture (left, 88dp) · Rew / Play / Ff (center) · Mute (right, 88dp) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
+
+                <!-- Left side (88dp): Trim button + Capture Frame button (shown when paused) -->
+                <ImageButton
+                    android:id="@+id/btnTrimToggle"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/card_ripple"
+                    android:contentDescription="Trim video"
+                    android:padding="11dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_lucide_scissors"
+                    app:tint="@color/osmo_ink" />
 
                 <FrameLayout
                     android:id="@+id/captureBox"
@@ -352,26 +376,20 @@
                         app:tint="@color/osmo_ink" />
                 </LinearLayout>
 
-                <ImageButton
-                    android:id="@+id/btnMute"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="@drawable/card_ripple"
-                    android:contentDescription="Mute audio"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_lucide_volume_2"
-                    app:tint="@color/osmo_ink" />
+                <!-- Right side (88dp): 44dp spacer + Mute/Unmute button so center controls stay dead-center -->
+                <Space
+                    android:layout_width="44dp"
+                    android:layout_height="44dp" />
 
                 <ImageButton
-                    android:id="@+id/btnTrimToggle"
+                    android:id="@+id/btnMute"
                     android:layout_width="44dp"
                     android:layout_height="44dp"
                     android:background="@drawable/card_ripple"
-                    android:contentDescription="Trim video"
+                    android:contentDescription="Mute audio"
                     android:padding="11dp"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_lucide_scissors"
+                    android:src="@drawable/ic_lucide_volume_2"
                     app:tint="@color/osmo_ink" />
             </LinearLayout>
         </LinearLayout>

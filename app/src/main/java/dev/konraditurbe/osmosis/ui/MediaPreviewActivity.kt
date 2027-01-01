@@ -67,6 +67,9 @@ class MediaPreviewActivity : AppCompatActivity() {
     private lateinit var pvTitle: TextView
     private lateinit var btnShare: ImageButton
     private lateinit var btnEdit: ImageButton
+    private lateinit var btnRotate: ImageButton
+    private var forceLandscape = false
+    private var slideGen = 0
     /** Uri of the current item's saved copy, or null when it isn't in the gallery yet. */
     private var savedUri: android.net.Uri? = null
     private lateinit var spinner: ProgressBar
@@ -192,6 +195,20 @@ class MediaPreviewActivity : AppCompatActivity() {
         topInfo = findViewById(R.id.topInfo)
         btnShare = findViewById(R.id.btnShare)
         btnEdit = findViewById(R.id.btnEdit)
+        btnRotate = findViewById(R.id.btnRotate)
+        btnRotate.setOnClickListener {
+            forceLandscape = !forceLandscape
+            requestedOrientation = if (forceLandscape) {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+            val tint = ContextCompat.getColor(
+                this,
+                if (forceLandscape) R.color.osmo_accent else R.color.osmo_ink,
+            )
+            btnRotate.imageTintList = android.content.res.ColorStateList.valueOf(tint)
+        }
         findViewById<View>(R.id.btnPreviewBack).setOnClickListener { finish() }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_right, R.anim.slide_out_left)
@@ -332,21 +349,66 @@ class MediaPreviewActivity : AppCompatActivity() {
     /** Move to a different item in the filtered list: reset per-item state and (re)load the media. */
     private fun loadItem(index: Int) {
         if (index !in navItems.indices || index == navIndex) return
-        navIndex = index
-        file = navItems[index]
-        selectedFrame = 0
-        groupPaths = emptyList(); groupThumbs = emptyList()   // strip only for the initially-tapped burst
-        groupSizes = LongArray(0); groupDurations = IntArray(0)
-        burstRow.removeAllViews(); burstStrip.visibility = View.GONE
-        trimFilmstrip.removeAllViews()
-        scrubbing = false
-        main.removeCallbacks(highlightsRunnable)
-        seekBar.marks = emptyList()
-        scrubFrames.close()
-        hideScrubPreview()
-        stopVideo()
-        main.removeCallbacks(tick)
-        loadCurrent()
+        val dir = if (index > navIndex) 1f else -1f
+        val gen = ++slideGen
+        val activeView: View? = when {
+            photoView.visibility == View.VISIBLE -> photoView
+            playerView.visibility == View.VISIBLE -> playerView
+            else -> null
+        }
+        val dist = (previewRoot.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) * 0.35f
+        val performSwitch = {
+            if (gen == slideGen) {
+                navIndex = index
+                file = navItems[index]
+                selectedFrame = 0
+                groupPaths = emptyList(); groupThumbs = emptyList()   // strip only for the initially-tapped burst
+                groupSizes = LongArray(0); groupDurations = IntArray(0)
+                burstRow.removeAllViews(); burstStrip.visibility = View.GONE
+                trimFilmstrip.removeAllViews()
+                scrubbing = false
+                main.removeCallbacks(highlightsRunnable)
+                seekBar.marks = emptyList()
+                scrubFrames.close()
+                hideScrubPreview()
+                stopVideo()
+                main.removeCallbacks(tick)
+                loadCurrent()
+                animateSlideIn(dir)
+            }
+        }
+        if (activeView != null) {
+            activeView.animate().cancel()
+            activeView.animate()
+                .translationX(-dir * dist)
+                .alpha(0f)
+                .setDuration(120L)
+                .setInterpolator(android.view.animation.AccelerateInterpolator())
+                .withEndAction {
+                    activeView.translationX = 0f
+                    activeView.alpha = 1f
+                    performSwitch()
+                }
+                .start()
+        } else {
+            performSwitch()
+        }
+    }
+
+    private fun animateSlideIn(dir: Float) {
+        val dist = (previewRoot.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) * 0.28f
+        val targets = listOf<View>(photoView, playerView, spinner)
+        for (v in targets) {
+            v.animate().cancel()
+            v.translationX = dir * dist
+            v.alpha = 0f
+            v.animate()
+                .translationX(0f)
+                .alpha(1f)
+                .setDuration(220L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .start()
+        }
     }
 
     /** Load whatever [file] currently points at — queue/trim state comes live from the grid (PreviewNav). */
@@ -361,6 +423,8 @@ class MediaPreviewActivity : AppCompatActivity() {
         photoView.visibility = View.GONE
         statusText.visibility = View.GONE
         spinner.visibility = ProgressBar.VISIBLE
+        btnCapture.visibility = View.INVISIBLE
+        btnRotate.visibility = if (file.isVideo) View.VISIBLE else View.GONE
         trimRow.visibility = if (file.isVideo) View.VISIBLE else View.GONE
         controls.visibility = View.VISIBLE
         topBar.visibility = View.VISIBLE
@@ -914,9 +978,11 @@ class MediaPreviewActivity : AppCompatActivity() {
     }
 
     private fun updatePlayIcon() {
+        val p = exoPlayer
         val playing = isVideoPlaying()
+        val pausedReady = file.isVideo && p != null && p.playbackState == Player.STATE_READY && !p.playWhenReady
         btnPlay.setImageResource(if (playing) R.drawable.ic_lucide_pause else R.drawable.ic_lucide_play)
-        if (!capturing) btnCapture.visibility = if (playing) View.INVISIBLE else View.VISIBLE
+        if (!capturing) btnCapture.visibility = if (pausedReady) View.VISIBLE else View.INVISIBLE
     }
 
     /**

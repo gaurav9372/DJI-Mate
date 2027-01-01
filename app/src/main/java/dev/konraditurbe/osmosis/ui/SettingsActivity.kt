@@ -768,8 +768,9 @@ class SettingsActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply { bottomMargin = dp(12) }
         }
         logoBadge.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_tessersync_mark)
-            layoutParams = FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER)
+            setImageResource(R.drawable.tessersync_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(dp(50), dp(50), Gravity.CENTER)
         })
         hero.addView(logoBadge)
         hero.addView(TextView(this).apply {
