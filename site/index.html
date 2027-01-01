@@ -22,8 +22,7 @@
         <span>TesserSync</span>
       </a>
       <nav class="nav" aria-label="Primary">
-        <a href="#features">Features</a>
-        <a href="devices.html">Devices</a>
+        <a href="devices.html">Supported Devices</a>
         <a href="credits.html">Credits</a>
         <a href="https://github.com/gaurav9372/TesserSync" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="nav-cta" href="https://github.com/gaurav9372/TesserSync/releases" target="_blank" rel="noopener noreferrer">Download</a>
@@ -38,90 +37,191 @@
         <div>
           <div class="hero-eyebrow">
             <span class="hero-eyebrow-dot"></span>
-            <span>Android 10+ · 100% Local &amp; Open Source</span>
+            <span>Android 10+ · Open Source</span>
           </div>
-          <h1>Pull clips off your DJI camera without the bloat.</h1>
+          <h1>Fast, local transfers for DJI cameras.</h1>
           <p class="hero-sub">
             Browse your SD card, trim videos, download full-res files, sync GPS, or stream over RTMP. Everything runs directly over local Wi-Fi with no account needed.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="https://github.com/gaurav9372/TesserSync/releases" target="_blank" rel="noopener noreferrer">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-              Download APK
+              Get the app
             </a>
-            <a class="btn btn-tonal" href="https://github.com/gaurav9372/TesserSync" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+            <a class="btn btn-tonal" href="devices.html">Check compatibility</a>
           </div>
-          <div class="hero-meta">Unofficial companion app · MIT-based fork of KonradIT/osmosis · v1.6.2</div>
         </div>
 
-        <div class="phone-preview" aria-label="TesserSync Home Screen preview">
-          <div class="phone-notch"></div>
-          <div class="phone-title">TesserSync</div>
-          <div class="phone-sub">Local Wi-Fi transfers for DJI cameras.</div>
-          <div class="phone-card">
-            <div class="phone-icon-badge">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-            </div>
-            <strong>Fast Transfer</strong>
-            <span>Browse, preview &amp; download full-res clips over local Wi-Fi.</span>
-            <div class="phone-dots"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+        <div class="hero-radar" aria-label="TesserSync wireless sync animation">
+          <div class="radar-glow"></div>
+
+          <!-- Static outer framing rings -->
+          <span class="radar-ring r-outer"></span>
+          <span class="radar-ring r-mid"></span>
+          <span class="radar-ring r-inner"></span>
+
+          <!-- Slowly rotating precision tick dial -->
+          <svg class="radar-dial" viewBox="0 0 360 360" fill="none" aria-hidden="true">
+            <circle cx="180" cy="180" r="126" stroke="rgba(255,159,46,0.22)" stroke-width="1" stroke-dasharray="2 10" />
+            <circle cx="180" cy="180" r="108" stroke="rgba(255,159,46,0.14)" stroke-width="1" />
+          </svg>
+
+          <!-- Orbiting amber data-pulse arcs -->
+          <div class="radar-orbit orbit-1" aria-hidden="true">
+            <span class="orbit-dot"></span>
           </div>
-          <div class="phone-cta">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            Find My Device
+          <div class="radar-orbit orbit-2" aria-hidden="true">
+            <span class="orbit-dot sm"></span>
           </div>
-          <div class="phone-legal">By continuing, you agree to the<br />Terms &amp; Privacy Policy</div>
+          <div class="radar-orbit orbit-3" aria-hidden="true">
+            <span class="orbit-dot"></span>
+          </div>
+
+          <!-- Center bare TesserSync logo -->
+          <div class="radar-core">
+            <img src="logo.png" alt="TesserSync" width="136" height="136" />
+          </div>
         </div>
       </div>
     </section>
 
     <section class="section" id="features">
       <div class="container">
-        <div class="section-eyebrow">Features</div>
-        <h2 class="section-title">Just the tools you actually use</h2>
-        <p class="section-sub">A smaller, quicker way to manage camera footage on Android.</p>
+        <div class="features-split">
+          <!-- Left side: Full-height static lifestyle photo -->
+          <div class="feature-visual">
+            <img src="features-photo.jpg" alt="Outdoor creator reviewing action camera footage on an Android phone at dusk" loading="lazy" />
+          </div>
 
-        <div class="features-grid">
-          <article class="feat-card wide">
-            <div class="feat-icon">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <!-- Right side: Heading + Accordion list cards -->
+          <div class="feature-content">
+            <div class="section-eyebrow">Features</div>
+            <h2 class="section-title">Just the tools you actually use</h2>
+            <p class="section-sub">A smaller, quicker way to manage camera footage on Android.</p>
+
+            <div class="feature-accordion" role="list">
+            <article class="feat-acc-item is-open" role="listitem">
+              <button class="feat-acc-head" type="button" aria-expanded="true" data-target="0">
+                <span class="feat-acc-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                </span>
+                <span class="feat-acc-title">Fast Local Wi-Fi Transfer</span>
+                <span class="feat-acc-chevron" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+              </button>
+              <div class="feat-acc-body">
+                <div><p>Browse your camera’s gallery with thumbnails, stream previews directly from the SD card, and download full-resolution clips straight to your phone over local Wi-Fi (192.168.2.1).</p></div>
+              </div>
+            </article>
+
+            <article class="feat-acc-item" role="listitem">
+              <button class="feat-acc-head" type="button" aria-expanded="false" data-target="1">
+                <span class="feat-acc-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+                </span>
+                <span class="feat-acc-title">100% Private &amp; Local</span>
+                <span class="feat-acc-chevron" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+              </button>
+              <div class="feat-acc-body">
+                <div><p>No logins, no activation servers, no ads, no analytics. Your footage never leaves your camera and phone.</p></div>
+              </div>
+            </article>
+
+            <article class="feat-acc-item" role="listitem">
+              <button class="feat-acc-head" type="button" aria-expanded="false" data-target="2">
+                <span class="feat-acc-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
+                </span>
+                <span class="feat-acc-title">GPS Sync &amp; RTMP Stream</span>
+                <span class="feat-acc-chevron" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+              </button>
+              <div class="feat-acc-body">
+                <div><p>Stream phone GPS coordinates over Bluetooth or broadcast live from supported cameras to YouTube, Twitch, or any RTMP endpoint.</p></div>
+              </div>
+            </article>
+
+            <article class="feat-acc-item" role="listitem">
+              <button class="feat-acc-head" type="button" aria-expanded="false" data-target="3">
+                <span class="feat-acc-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+                </span>
+                <span class="feat-acc-title">Smart Filters &amp; Sorting</span>
+                <span class="feat-acc-chevron" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+              </button>
+              <div class="feat-acc-body">
+                <div><p>Switch between Grid and List views, pinch-to-resize columns, select whole days at once, and filter by type, size, date, or favorites.</p></div>
+              </div>
+            </article>
+
+            <article class="feat-acc-item" role="listitem">
+              <button class="feat-acc-head" type="button" aria-expanded="false" data-target="4">
+                <span class="feat-acc-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg>
+                </span>
+                <span class="feat-acc-title">Trim &amp; Frame Grab</span>
+                <span class="feat-acc-chevron" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+              </button>
+              <div class="feat-acc-body">
+                <div><p>Download just the slice you need in original quality, or grab a full-resolution JPEG frame directly from a paused video.</p></div>
+              </div>
+            </article>
             </div>
-            <h3>Fast Local Wi-Fi Transfer</h3>
-            <p>Browse your camera’s gallery with thumbnails, stream previews directly from the SD card, and download full-resolution clips straight to your phone over local Wi-Fi (192.168.2.1).</p>
-          </article>
-          <article class="feat-card">
-            <div class="feat-icon">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
-            </div>
-            <h3>100% Private &amp; Local</h3>
-            <p>No logins, no activation servers, no ads, no analytics. Your footage never leaves your camera and phone.</p>
-          </article>
-          <article class="feat-card">
-            <div class="feat-icon">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
-            </div>
-            <h3>GPS Sync &amp; RTMP Stream</h3>
-            <p>Stream phone GPS coordinates over Bluetooth or broadcast live from supported cameras to YouTube, Twitch, or any RTMP endpoint.</p>
-          </article>
-          <article class="feat-card">
-            <div class="feat-icon">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
-            </div>
-            <h3>Smart Filters &amp; Sorting</h3>
-            <p>Switch between Grid and List views, pinch-to-resize columns, select whole days at once, and filter by type, size, date, or favorites.</p>
-          </article>
-          <article class="feat-card">
-            <div class="feat-icon">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg>
-            </div>
-            <h3>Trim &amp; Frame Grab</h3>
-            <p>Download just the slice you need in original quality, or grab a full-resolution JPEG frame directly from a paused video.</p>
-          </article>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="section">
+    <section class="section screens-section" id="screens">
+      <div class="container">
+        <div class="screens-head">
+          <div class="section-eyebrow">App Screens</div>
+          <h2 class="section-title">A closer look inside TesserSync</h2>
+          <p class="section-sub">Clean dark interface built for fast transfers in the field.</p>
+        </div>
+      </div>
+
+      <div class="screens-carousel" id="screensCarousel" aria-label="App screenshots showcase">
+        <div class="screens-viewport">
+          <div class="screens-track" id="screensTrack">
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-1.jpg" alt="TesserSync Home screen" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-2.jpg" alt="TesserSync camera connection screen" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-3.jpg" alt="TesserSync Gallery screen" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-4.jpg" alt="TesserSync Media preview screen" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-5.jpg" alt="TesserSync Queue screen" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-6.jpg" alt="TesserSync Info & Settings screen" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-7.jpg" alt="TesserSync app screen 7" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-8.jpg" alt="TesserSync app screen 8" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-9.jpg" alt="TesserSync app screen 9" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-10.jpg" alt="TesserSync app screen 10" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-11.jpg" alt="TesserSync app screen 11" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-12.jpg" alt="TesserSync app screen 12" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-13.jpg" alt="TesserSync app screen 13" loading="lazy" /></div></div>
+            <div class="screen-slide"><div class="screen-frame"><img src="screens/screen-14.jpg" alt="TesserSync app screen 14" loading="lazy" /></div></div>
+          </div>
+        </div>
+
+        <div class="screens-controls">
+          <button class="screens-btn" id="screensPrev" type="button" aria-label="Previous screens">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="screens-dots" id="screensDots"></div>
+          <button class="screens-btn" id="screensNext" type="button" aria-label="Next screens">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section compat-section">
       <div class="container">
         <div class="section-eyebrow">Compatibility</div>
         <h2 class="section-title">Verified on real hardware</h2>
@@ -139,30 +239,60 @@
       </div>
     </section>
 
-    <section class="section">
+    <section class="section compare-section">
       <div class="container">
-        <div class="section-eyebrow">Why TesserSync?</div>
-        <h2 class="section-title">No login screens. No extra fluff.</h2>
-        <p class="section-sub">Open the app, connect to your camera, and grab your clips.</p>
-        <div class="compare-grid">
-          <div class="compare-card highlight">
-            <h3>TesserSync</h3>
-            <ul>
-              <li><strong>No account needed.</strong> Works offline right out of the box.</li>
-              <li><strong>Small install.</strong> No ads, store promos, or social feeds.</li>
-              <li><strong>Local Wi-Fi only.</strong> Connects straight to <code>192.168.2.1</code>.</li>
-              <li><strong>Open source.</strong> Forked from MIT-licensed <code>KonradIT/osmosis</code>.</li>
-            </ul>
-          </div>
-          <div class="compare-card">
-            <h3>Typical Official Companion Apps</h3>
-            <ul>
-              <li>Required logins and activation checks</li>
-              <li>Huge downloads packed with editors and store promos</li>
-              <li>Background telemetry and analytics</li>
-              <li>Busy menus just to save a clip</li>
-            </ul>
-          </div>
+        <div class="compare-head">
+          <div class="section-eyebrow">Why TesserSync?</div>
+          <h2 class="section-title">No login screens. No extra fluff.</h2>
+          <p class="section-sub">Open the app, connect to your camera, and grab your clips.</p>
+        </div>
+        <div class="compare-table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th class="col-ts">
+                  <span class="compare-brand">
+                    <img src="logo.png" alt="" width="18" height="18" />
+                    TesserSync
+                  </span>
+                </th>
+                <th>Official Apps</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Account required</td>
+                <td class="col-ts"><span class="cmp-yes">✓</span> None</td>
+                <td><span class="cmp-no">✕</span> Login &amp; activation</td>
+              </tr>
+              <tr>
+                <td>Works offline</td>
+                <td class="col-ts"><span class="cmp-yes">✓</span> Out of the box</td>
+                <td><span class="cmp-no">✕</span> Checks servers</td>
+              </tr>
+              <tr>
+                <td>Install size</td>
+                <td class="col-ts"><span class="cmp-yes">✓</span> Small &amp; focused</td>
+                <td><span class="cmp-no">✕</span> Large bundle</td>
+              </tr>
+              <tr>
+                <td>Ads &amp; promos</td>
+                <td class="col-ts"><span class="cmp-yes">✓</span> Zero</td>
+                <td><span class="cmp-no">✕</span> Store &amp; social feeds</td>
+              </tr>
+              <tr>
+                <td>Tracking &amp; analytics</td>
+                <td class="col-ts"><span class="cmp-yes">✓</span> None</td>
+                <td><span class="cmp-no">✕</span> Background telemetry</td>
+              </tr>
+              <tr>
+                <td>Source code</td>
+                <td class="col-ts"><span class="cmp-yes">✓</span> Open source (MIT)</td>
+                <td><span class="cmp-no">✕</span> Closed source</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -187,15 +317,17 @@
     <div class="container">
       <div class="footer-grid">
         <div>
-          <a class="brand" href="index.html"><span>TesserSync</span></a>
+          <a class="footer-brand" href="index.html">
+            <img src="logo.png" alt="TesserSync logo" width="38" height="38" />
+            <span>TesserSync</span>
+          </a>
           <p class="footer-desc">An indie Android app for DJI cameras. Forked from KonradIT/osmosis under the MIT License.</p>
         </div>
         <div class="footer-col">
           <h4>App</h4>
-          <a href="index.html">Home</a>
           <a href="devices.html">Supported Devices</a>
           <a href="credits.html">Contributors &amp; Credits</a>
-          <a href="https://github.com/gaurav9372/TesserSync/releases" target="_blank" rel="noopener noreferrer">Download APK</a>
+          <a href="https://github.com/gaurav9372/TesserSync/releases" target="_blank" rel="noopener noreferrer">Download</a>
         </div>
         <div class="footer-col">
           <h4>Legal</h4>
@@ -218,5 +350,140 @@
   </footer>
 
   <script src="dots.js"></script>
+  <script>
+    (function () {
+      var items = document.querySelectorAll('.feat-acc-item');
+      items.forEach(function (item) {
+        var btn = item.querySelector('.feat-acc-head');
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          items.forEach(function (other) {
+            var isThis = other === item;
+            other.classList.toggle('is-open', isThis);
+            var ob = other.querySelector('.feat-acc-head');
+            if (ob) ob.setAttribute('aria-expanded', isThis ? 'true' : 'false');
+          });
+        });
+      });
+
+      // Infinite smooth 3-up sliding showcase carousel
+      var carousel = document.getElementById('screensCarousel');
+      var track = document.getElementById('screensTrack');
+      var dotsWrap = document.getElementById('screensDots');
+      var prevBtn = document.getElementById('screensPrev');
+      var nextBtn = document.getElementById('screensNext');
+      if (!carousel || !track) return;
+
+      var originals = Array.prototype.slice.call(track.children);
+      var total = originals.length;
+      if (total < 3) return;
+
+      // Clone boundary slides for seamless infinite looping from right to left
+      var CLONE_COUNT = 3;
+      for (var i = total - CLONE_COUNT; i < total; i++) {
+        var pre = originals[i].cloneNode(true);
+        pre.setAttribute('aria-hidden', 'true');
+        track.insertBefore(pre, track.firstChild);
+      }
+      for (var j = 0; j < CLONE_COUNT; j++) {
+        var post = originals[j].cloneNode(true);
+        post.setAttribute('aria-hidden', 'true');
+        track.appendChild(post);
+      }
+
+      var allSlides = Array.prototype.slice.call(track.children);
+      var current = CLONE_COUNT; // index of leftmost visible center slide
+      var animating = false;
+      var timer = null;
+
+      // Build dot indicators
+      for (var d = 0; d < total; d++) {
+        (function (idx) {
+          var dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = 'screens-dot';
+          dot.setAttribute('aria-label', 'Show screen ' + (idx + 1));
+          dot.addEventListener('click', function () {
+            if (animating) return;
+            current = CLONE_COUNT + idx;
+            updateCarousel(true);
+            restartTimer();
+          });
+          dotsWrap.appendChild(dot);
+        })(d);
+      }
+
+      function visibleCount() {
+        return window.innerWidth <= 720 ? 1 : 3;
+      }
+
+      function updateCarousel(withAnim) {
+        var vis = visibleCount();
+        var vpWidth = carousel.querySelector('.screens-viewport').clientWidth;
+        var slideW = allSlides[0].offsetWidth;
+        var gap = parseFloat(window.getComputedStyle(track).gap) || 20;
+        var step = slideW + gap;
+        var groupW = vis * slideW + (vis - 1) * gap;
+        var offset = (vpWidth - groupW) / 2 - current * step;
+
+        track.style.transition = withAnim
+          ? 'transform 0.78s cubic-bezier(0.22, 1, 0.36, 1)'
+          : 'none';
+        track.style.transform = 'translate3d(' + offset + 'px, 0, 0)';
+
+        // Highlight the 3 active center slides; dim neighboring slides on both sides
+        for (var k = 0; k < allSlides.length; k++) {
+          var isActive = k >= current && k < current + vis;
+          allSlides[k].classList.toggle('is-active', isActive);
+        }
+
+        var logical = ((current - CLONE_COUNT) % total + total) % total;
+        var dots = dotsWrap.querySelectorAll('.screens-dot');
+        dots.forEach(function (el, idx) {
+          el.classList.toggle('is-active', idx === logical);
+        });
+      }
+
+      function move(delta) {
+        if (animating) return;
+        animating = true;
+        current += delta;
+        updateCarousel(true);
+      }
+
+      track.addEventListener('transitionend', function (e) {
+        if (e.propertyName !== 'transform') return;
+        animating = false;
+        if (current >= CLONE_COUNT + total) {
+          current -= total;
+          updateCarousel(false);
+        } else if (current < CLONE_COUNT) {
+          current += total;
+          updateCarousel(false);
+        }
+      });
+
+      function startTimer() {
+        stopTimer();
+        timer = setInterval(function () { move(1); }, 3200);
+      }
+      function stopTimer() {
+        if (timer) { clearInterval(timer); timer = null; }
+      }
+      function restartTimer() {
+        startTimer();
+      }
+
+      prevBtn.addEventListener('click', function () { move(-1); restartTimer(); });
+      nextBtn.addEventListener('click', function () { move(1); restartTimer(); });
+      carousel.addEventListener('mouseenter', stopTimer);
+      carousel.addEventListener('mouseleave', startTimer);
+      window.addEventListener('resize', function () { updateCarousel(false); });
+
+      // Initial layout + auto-slide
+      updateCarousel(false);
+      startTimer();
+    })();
+  </script>
 </body>
 </html>
