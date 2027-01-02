@@ -143,6 +143,10 @@ class MediaPreviewActivity : AppCompatActivity() {
     /** Newest status-bar/cutout inset, kept so the floating scrub bubble can clamp against it. */
     private var topInsetPx = 0
 
+    private val disconnectCb: () -> Unit = {
+        main.post { if (!isFinishing && !isDestroyed) finish() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Full-screen media viewer: black bars with light icons on every supported release (the app's
@@ -254,9 +258,7 @@ class MediaPreviewActivity : AppCompatActivity() {
 
         setupTrimListeners()
         installSwipeAndTap()
-        dev.konraditurbe.osmosis.net.PreviewNav.onDisconnected = {
-            main.post { if (!isFinishing && !isDestroyed) finish() }
-        }
+        dev.konraditurbe.osmosis.net.PreviewNav.onDisconnected = disconnectCb
         btnTrimToggle.setOnClickListener {
             trimOpen = !trimOpen
             updateTrimUi()
@@ -434,14 +436,31 @@ class MediaPreviewActivity : AppCompatActivity() {
         updateTrimUi()
         refreshQueueButton()
 
+        if (file.isBurst && groupPaths.isEmpty()) {
+            val targetIdx = navIndex
+            val targetGen = slideGen
+            dev.konraditurbe.osmosis.net.PreviewNav.expandBurst?.invoke(file) { frames ->
+                if (isFinishing || isDestroyed || navIndex != targetIdx || slideGen != targetGen) return@invoke
+                if (frames.size > 1) {
+                    groupPaths = frames.map { it.path }
+                    groupThumbs = frames.map { it.thumbPath }
+                    groupSizes = frames.map { it.sizeBytes }.toLongArray()
+                    groupDurations = frames.map { it.durationSec }.toIntArray()
+                    setupBurstStrip()
+                    renderTop()
+                    refreshQueueButton()
+                }
+            }
+        }
+
         when {
             file.isVideo -> {
-                if (groupPaths.size > 1) setupBurstStrip()     // a looping recording's chapters
+                if (groupPaths.size > 1 && burstRow.childCount == 0) setupBurstStrip()     // a looping recording's chapters
                 loadVideo(); loadHighlights()
             }
             file.isImage -> {
                 resTag = file.resolution?.replace("x", "×")   // pixel W×H from the manifest, no JPEG decode
-                if (groupPaths.size > 1) setupBurstStrip()     // frames came from the DUML group-expand
+                if (groupPaths.size > 1 && burstRow.childCount == 0) setupBurstStrip()     // frames came from the DUML group-expand
                 loadPhoto()
             }
             else -> showStatus(getString(R.string.no_preview, file.ext))
@@ -522,6 +541,7 @@ class MediaPreviewActivity : AppCompatActivity() {
     /** Build the 1×n burst/interval frame strip: a thumbnail per frame, tap to view it, accent border on
      *  the selected one. Frame 0 (`_001`) starts selected; the shown frame is what Add-to-Queue queues. */
     private fun setupBurstStrip() {
+        burstRow.removeAllViews()
         burstStrip.visibility = View.VISIBLE
         val d = resources.displayMetrics.density
         val size = (54 * d).toInt(); val gap = (3 * d).toInt(); val pad = (2 * d).toInt()
@@ -673,7 +693,7 @@ class MediaPreviewActivity : AppCompatActivity() {
 
     private fun showClipInfoSheet() {
         val f = currentCheckFile()
-        val dlg = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val dlg = BlurredBottomSheetDialog(this)
         val dp = resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
         val box = LinearLayout(this).apply {
@@ -717,6 +737,8 @@ class MediaPreviewActivity : AppCompatActivity() {
         }
         val resFps = listOfNotNull(resTag, f.resLabel).joinToString(" · ").ifBlank { "—" }
         row("Resolution", resFps)
+        val orientLabel = dev.konraditurbe.osmosis.core.JpegDims.orientationLabel(f.resolution ?: resTag)
+        if (orientLabel != null) row("Orientation", orientLabel)
         val sizeValView = TextView(this).apply {
             text = if (f.sizeBytes > 0) humanSize(f.sizeBytes) else "—"
             setTextColor(ContextCompat.getColor(this@MediaPreviewActivity, R.color.osmo_ink))
@@ -996,9 +1018,20 @@ class MediaPreviewActivity : AppCompatActivity() {
         exoPlayer?.clearMediaItems()
     }
 
+    private fun loopVideoEnabled(): Boolean =
+        getSharedPreferences(SettingsActivity.PREFS_NAME, MODE_PRIVATE)
+            .getBoolean(SettingsActivity.KEY_LOOP_VIDEO, true)
+
     private fun togglePlay() {
         val p = exoPlayer ?: return
-        if (p.isPlaying) p.pause() else p.play()
+        if (p.playbackState == Player.STATE_ENDED) {
+            p.seekTo(0L)
+            p.play()
+        } else if (p.isPlaying) {
+            p.pause()
+        } else {
+            p.play()
+        }
         updatePlayIcon()
     }
 
@@ -1206,7 +1239,7 @@ class MediaPreviewActivity : AppCompatActivity() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
             .build()
             .apply {
-                repeatMode = Player.REPEAT_MODE_ONE
+                repeatMode = if (loopVideoEnabled()) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(state: Int) {
                         when (state) {
@@ -1229,6 +1262,10 @@ class MediaPreviewActivity : AppCompatActivity() {
                                     scrubStartedForPath = currentStreamPath
                                     startScrubFrames(currentStreamPath)
                                 }
+                            }
+                            Player.STATE_ENDED -> {
+                                spinner.visibility = View.GONE
+                                updatePlayIcon()
                             }
                             else -> Unit
                         }
@@ -1272,6 +1309,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         spinner.visibility = View.VISIBLE
         statusText.visibility = View.GONE
         val player = ensurePlayer()
+        player.repeatMode = if (loopVideoEnabled()) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         player.setMediaItem(MediaItem.fromUri(uri))
         player.volume = if (isMuted) 0f else 1f
         player.prepare()
@@ -1335,7 +1373,9 @@ class MediaPreviewActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        dev.konraditurbe.osmosis.net.PreviewNav.onDisconnected = null
+        if (dev.konraditurbe.osmosis.net.PreviewNav.onDisconnected === disconnectCb) {
+            dev.konraditurbe.osmosis.net.PreviewNav.onDisconnected = null
+        }
         photoView.setImageDrawable(null)
         main.removeCallbacks(tick)
         main.removeCallbacks(highlightsRunnable)

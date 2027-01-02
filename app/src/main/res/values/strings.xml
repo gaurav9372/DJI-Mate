@@ -137,6 +137,7 @@
     <string name="tab_gallery">Gallery</string>
     <string name="tab_queue">Queue</string>
     <string name="tab_info">Device</string>
+    <string name="info_label">Info</string>
     <string name="tab_stats">Stats</string>
     <string name="tab_tools">Tools</string>
     <string name="battery_info_section">Battery Information</string>
@@ -320,6 +321,8 @@
     <string name="sort_name_az">Name (A–Z)</string>
     <string name="haptic_feedback">Haptic Feedback</string>
     <string name="haptic_feedback_sub">Subtle vibration for selections &amp; completions</string>
+    <string name="loop_video">Loop video</string>
+    <string name="loop_video_sub">Replay videos automatically in preview</string>
     <string name="clear_thumb_cache">Clear Thumbnail Cache</string>
     <string name="clear_thumb_cache_sub">Thumbnails reload automatically from camera</string>
     <string name="thumb_cache_cleared">Thumbnail cache cleared</string>

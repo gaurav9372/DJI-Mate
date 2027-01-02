@@ -147,6 +147,7 @@ class SettingsActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundResource(R.drawable.bg_card_neutral)
+            clipToOutline = true
             minimumHeight = dp(60)
             setPadding(0, 0, dp(12), 0)
             if (onClick != null) {
@@ -212,6 +213,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun makeGroupedCard(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundResource(R.drawable.bg_card_neutral)
+        clipToOutline = true
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -480,59 +482,87 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         val hapticsOn = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
+        val loopVideoOn = prefs.getBoolean(KEY_LOOP_VIDEO, true)
         addSectionLabel(getString(R.string.section_preferences), topMarginDp = 4)
         makeGroupedCard().also { card ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(12), dp(12), dp(12))
-                isClickable = true
-                isFocusable = true
-                foreground = ContextCompat.getDrawable(context, R.drawable.card_ripple)
-            }
-            val meta = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(10)
+            fun addToggleRow(title: String, subtitle: String, checked: Boolean, isLast: Boolean, onToggle: (View) -> Unit) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(14), dp(12), dp(12), dp(12))
+                    isClickable = true
+                    isFocusable = true
+                    foreground = ContextCompat.getDrawable(context, R.drawable.card_ripple)
+                }
+                val meta = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(10)
+                    }
+                }
+                meta.addView(TextView(this).apply {
+                    text = title
+                    setTextColor(ContextCompat.getColor(context, R.color.osmo_ink))
+                    textSize = 13.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                })
+                meta.addView(TextView(this).apply {
+                    text = subtitle
+                    setTextColor(ContextCompat.getColor(context, R.color.osmo_muted))
+                    textSize = 12f
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(2) }
+                })
+                val sw = MaterialSwitch(this).apply {
+                    isChecked = checked
+                    isClickable = false
+                    isFocusable = false
+                    scaleX = 0.85f
+                    scaleY = 0.85f
+                    thumbTintList = android.content.res.ColorStateList.valueOf(
+                        ContextCompat.getColor(context, if (checked) R.color.osmo_on_accent else R.color.osmo_ink)
+                    )
+                    trackTintList = android.content.res.ColorStateList.valueOf(
+                        ContextCompat.getColor(context, if (checked) R.color.osmo_accent else R.color.osmo_track)
+                    )
+                }
+                row.addView(meta)
+                row.addView(sw)
+                row.setOnClickListener { onToggle(row) }
+                card.addView(row)
+                if (!isLast) {
+                    card.addView(View(this).apply {
+                        setBackgroundColor(ContextCompat.getColor(context, R.color.osmo_track))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                    })
                 }
             }
-            meta.addView(TextView(this).apply {
-                text = getString(R.string.haptic_feedback)
-                setTextColor(ContextCompat.getColor(context, R.color.osmo_ink))
-                textSize = 13.5f
-                setTypeface(typeface, Typeface.BOLD)
-            })
-            meta.addView(TextView(this).apply {
-                text = getString(R.string.haptic_feedback_sub)
-                setTextColor(ContextCompat.getColor(context, R.color.osmo_muted))
-                textSize = 12f
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(2) }
-            })
-            val sw = MaterialSwitch(this).apply {
-                isChecked = hapticsOn
-                isClickable = false
-                isFocusable = false
-                scaleX = 0.85f
-                scaleY = 0.85f
-                thumbTintList = android.content.res.ColorStateList.valueOf(
-                    ContextCompat.getColor(context, if (hapticsOn) R.color.osmo_on_accent else R.color.osmo_ink)
-                )
-                trackTintList = android.content.res.ColorStateList.valueOf(
-                    ContextCompat.getColor(context, if (hapticsOn) R.color.osmo_accent else R.color.osmo_track)
-                )
-            }
-            row.addView(meta)
-            row.addView(sw)
-            row.setOnClickListener {
+            addToggleRow(
+                getString(R.string.haptic_feedback),
+                getString(R.string.haptic_feedback_sub),
+                hapticsOn,
+                isLast = false
+            ) { row ->
                 val next = !prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
                 prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, next).apply()
                 if (next) row.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                 render(Page.GENERAL)
             }
-            card.addView(row)
+            addToggleRow(
+                getString(R.string.loop_video),
+                getString(R.string.loop_video_sub),
+                loopVideoOn,
+                isLast = true
+            ) { row ->
+                val next = !prefs.getBoolean(KEY_LOOP_VIDEO, true)
+                prefs.edit().putBoolean(KEY_LOOP_VIDEO, next).apply()
+                if (prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)) {
+                    row.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                }
+                render(Page.GENERAL)
+            }
             content.addView(card)
         }
 
@@ -601,7 +631,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun showDefaultSortSheet() {
-        val d = BottomSheetDialog(this)
+        val d = BlurredBottomSheetDialog(this)
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ContextCompat.getColor(context, R.color.osmo_bar_bg))
@@ -709,7 +739,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun showDefaultViewSheet() {
-        val d = BottomSheetDialog(this)
+        val d = BlurredBottomSheetDialog(this)
         val v = LayoutInflater.from(this).inflate(R.layout.sheet_default_view, null)
         d.setContentView(v)
         d.behavior.state = BottomSheetBehavior.STATE_EXPANDED
@@ -1068,6 +1098,7 @@ class SettingsActivity : AppCompatActivity() {
         const val KEY_DEFAULT_VIEW = "default_gallery_view"
         const val KEY_DEFAULT_SORT = "default_sort_order"
         const val KEY_HAPTIC_FEEDBACK = "haptic_feedback"
+        const val KEY_LOOP_VIDEO = "loop_video"
         const val PRIVACY_URL = "https://tessersync.vercel.app/privacy"
         const val TERMS_URL = "https://tessersync.vercel.app/terms"
     }

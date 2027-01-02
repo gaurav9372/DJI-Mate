@@ -16,7 +16,7 @@ import kotlin.random.Random
 
 /**
  * Full-height ambient dot-grid background for the Home screen.
- * Randomly lights up soft Action Amber and slate dot clusters, fading smoothly back to rest.
+ * Randomly lights up soft Action Amber dot clusters, fading smoothly back to rest.
  * Automatically stops invalidating when hidden or detached to keep CPU/battery usage minimal.
  */
 class PolkaDotGridView @JvmOverloads constructor(
@@ -31,7 +31,6 @@ class PolkaDotGridView @JvmOverloads constructor(
         val radius: Float,
         val startMs: Long,
         val durationMs: Long,
-        val amber: Boolean,
         val peak: Float
     )
 
@@ -40,7 +39,7 @@ class PolkaDotGridView @JvmOverloads constructor(
     private val baseRadiusPx = 1.45f * density
     private val maxGrowPx = 1.15f * density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val clusters = ArrayList<Cluster>(6)
+    private val clusters = ArrayList<Cluster>(8)
     private var lastSpawnMs = 0L
     private var running = false
 
@@ -48,7 +47,7 @@ class PolkaDotGridView @JvmOverloads constructor(
         override fun run() {
             if (!running) return
             invalidate()
-            postOnAnimationDelayed(this, 32L)
+            postOnAnimationDelayed(this, 16L)
         }
     }
 
@@ -92,7 +91,7 @@ class PolkaDotGridView @JvmOverloads constructor(
             val now = SystemClock.uptimeMillis()
             if (clusters.isEmpty() && width > 0 && height > 0) {
                 spawnCluster(now)
-                spawnCluster(now - 900L)
+                spawnCluster(now - 450L)
                 lastSpawnMs = now
             }
             postOnAnimation(frameRunnable)
@@ -105,13 +104,12 @@ class PolkaDotGridView @JvmOverloads constructor(
         if (w <= 0f || h <= 0f) return
         val marginX = 24f * density
         val marginY = 28f * density
-        val isAmber = Random.nextFloat() < 0.65f
         val x = marginX + Random.nextFloat() * max(1f, w - marginX * 2f)
         val y = marginY + Random.nextFloat() * max(1f, h - marginY * 2f)
         val radius = (58f + Random.nextFloat() * 52f) * density
-        val duration = 2800L + Random.nextLong(1800L)
-        clusters.add(Cluster(x, y, radius, now, duration, isAmber, if (isAmber) 0.85f else 0.52f))
-        if (clusters.size > 5) clusters.removeAt(0)
+        val duration = 1200L + Random.nextLong(900L)
+        clusters.add(Cluster(x, y, radius, now, duration, 0.90f))
+        if (clusters.size > 6) clusters.removeAt(0)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -122,9 +120,9 @@ class PolkaDotGridView @JvmOverloads constructor(
         val now = SystemClock.uptimeMillis()
         if (lastSpawnMs == 0L) {
             spawnCluster(now)
-            spawnCluster(now - 900L)
+            spawnCluster(now - 450L)
             lastSpawnMs = now
-        } else if (now - lastSpawnMs > 1150L) {
+        } else if (now - lastSpawnMs > 480L) {
             spawnCluster(now)
             lastSpawnMs = now
         }
@@ -145,7 +143,6 @@ class PolkaDotGridView @JvmOverloads constructor(
             var x = offsetX
             while (x <= w) {
                 var amberGlow = 0f
-                var slateGlow = 0f
 
                 for (i in 0 until clusters.size) {
                     val c = clusters[i]
@@ -155,23 +152,15 @@ class PolkaDotGridView @JvmOverloads constructor(
                     val timeEnv = sin(progress * PI).toFloat()
                     val falloff = 1f - dist / c.radius
                     val strength = falloff * falloff * timeEnv * c.peak
-                    if (c.amber) {
-                        if (strength > amberGlow) amberGlow = strength
-                    } else if (strength > slateGlow) {
-                        slateGlow = strength
-                    }
+                    if (strength > amberGlow) amberGlow = strength
                 }
 
-                val totalGlow = min(1f, amberGlow + slateGlow)
-                val r = baseRadiusPx + totalGlow * maxGrowPx
+                val r = baseRadiusPx + min(1f, amberGlow) * maxGrowPx
 
-                paint.color = when {
-                    amberGlow > 0.02f && amberGlow >= slateGlow ->
-                        Color.argb(((0.14f + amberGlow * 0.86f) * 255f).toInt().coerceIn(0, 255), 255, 159, 46)
-                    slateGlow > 0.02f ->
-                        Color.argb(((0.14f + slateGlow * 0.7f) * 255f).toInt().coerceIn(0, 255), 182, 194, 210)
-                    else ->
-                        Color.argb(36, 154, 168, 186)
+                paint.color = if (amberGlow > 0.02f) {
+                    Color.argb(((0.14f + amberGlow * 0.86f) * 255f).toInt().coerceIn(0, 255), 255, 159, 46)
+                } else {
+                    Color.argb(36, 154, 168, 186)
                 }
 
                 canvas.drawCircle(x, y, r, paint)

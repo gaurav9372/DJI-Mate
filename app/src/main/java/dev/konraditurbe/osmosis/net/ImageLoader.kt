@@ -39,11 +39,16 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
 
     /** Optional progress callback invoked on the main thread: (pending, completed, total). */
     var onLoadProgress: ((pending: Int, completed: Int, total: Int) -> Unit)? = null
-    private var inFlight = 0
-    private var batchDone = 0
-    private var batchTotal = 0
+    private val inFlight = java.util.concurrent.atomic.AtomicInteger(0)
+    private val batchDone = java.util.concurrent.atomic.AtomicInteger(0)
+    private val batchTotal = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var closed = false
+    private val deferredTiles = java.util.Collections.synchronizedList(
+        ArrayList<Pair<java.lang.ref.WeakReference<ImageView>, String>>()
+    )
 
     fun load(thumbUrlPath: String, view: ImageView, skeletonView: View? = null) {
+        if (closed) return
         val ctx = view.context.applicationContext
         stopSkeleton(skeletonView)
         if (thumbUrlPath.isEmpty()) {
@@ -61,37 +66,61 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
             .crossfade(120)
             .listener(
                 onStart = {
-                    if (inFlight == 0) {
-                        batchDone = 0
-                        batchTotal = 0
+                    if (closed) return@listener
+                    if (inFlight.get() == 0) {
+                        batchDone.set(0)
+                        batchTotal.set(0)
                     }
-                    inFlight++
-                    batchTotal++
-                    onLoadProgress?.invoke(inFlight, batchDone, batchTotal)
+                    val inf = inFlight.incrementAndGet()
+                    val tot = batchTotal.incrementAndGet()
+                    onLoadProgress?.invoke(inf, batchDone.get(), tot)
                     startSkeleton(skeletonView)
                 },
                 onSuccess = { _, _ ->
-                    inFlight = (inFlight - 1).coerceAtLeast(0)
-                    batchDone++
-                    onLoadProgress?.invoke(inFlight, batchDone, batchTotal)
                     stopSkeleton(skeletonView)
+                    if (closed) return@listener
+                    val inf = inFlight.updateAndGet { (it - 1).coerceAtLeast(0) }
+                    val done = batchDone.incrementAndGet()
+                    onLoadProgress?.invoke(inf, done, batchTotal.get())
                 },
                 onError = { _, _ ->
-                    inFlight = (inFlight - 1).coerceAtLeast(0)
-                    batchDone++
-                    onLoadProgress?.invoke(inFlight, batchDone, batchTotal)
                     stopSkeleton(skeletonView)
+                    if (DownloadBridge.running) {
+                        synchronized(deferredTiles) {
+                            if (deferredTiles.size < 60) {
+                                deferredTiles.add(java.lang.ref.WeakReference(view) to thumbUrlPath)
+                            }
+                        }
+                    }
+                    if (closed) return@listener
+                    val inf = inFlight.updateAndGet { (it - 1).coerceAtLeast(0) }
+                    val done = batchDone.incrementAndGet()
+                    onLoadProgress?.invoke(inf, done, batchTotal.get())
                 },
                 onCancel = {
-                    inFlight = (inFlight - 1).coerceAtLeast(0)
-                    batchTotal = (batchTotal - 1).coerceAtLeast(batchDone)
-                    onLoadProgress?.invoke(inFlight, batchDone, batchTotal)
                     stopSkeleton(skeletonView)
+                    if (closed) return@listener
+                    val inf = inFlight.updateAndGet { (it - 1).coerceAtLeast(0) }
+                    val done = batchDone.get()
+                    val tot = batchTotal.updateAndGet { (it - 1).coerceAtLeast(done) }
+                    onLoadProgress?.invoke(inf, done, tot)
                 },
             )
             .target(view)
             .build()
         ensureCoil(ctx).enqueue(req)
+    }
+
+    /** Retries visible thumbnail tiles skipped while a foreground download batch owned the Wi-Fi link. */
+    fun retryDeferred() {
+        if (closed || DownloadBridge.running) return
+        val pending = synchronized(deferredTiles) {
+            deferredTiles.toList().also { deferredTiles.clear() }
+        }
+        for ((ref, path) in pending) {
+            val v = ref.get() ?: continue
+            if (v.isAttachedToWindow) load(path, v)
+        }
     }
 
     private fun startSkeleton(v: View?) {
@@ -116,11 +145,13 @@ class ImageLoader(private val http: HttpClient, private val log: (String) -> Uni
         v.visibility = View.GONE
     }
 
-    /** Coil automatically cancels requests when targets are recycled/detached; keep this safe no-op. */
+    /** Coil automatically cancels requests when targets are recycled/detached; mark closed to ignore stale callbacks. */
     fun shutdown() {
-        inFlight = 0
-        batchDone = 0
-        batchTotal = 0
+        closed = true
+        inFlight.set(0)
+        batchDone.set(0)
+        batchTotal.set(0)
+        deferredTiles.clear()
         onLoadProgress = null
     }
 

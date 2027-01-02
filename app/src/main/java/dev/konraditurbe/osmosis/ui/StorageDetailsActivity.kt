@@ -21,18 +21,18 @@ class StorageDetailsActivity : AppCompatActivity() {
         val intTotalMb = intent.getLongExtra(EXTRA_INT_TOTAL_MB, 0L)
         val intUsedMb = intent.getLongExtra(EXTRA_INT_USED_MB, 0L)
         val intFreeMb = intent.getLongExtra(EXTRA_INT_FREE_MB, 0L)
-        val intVideos = intent.getStringExtra(EXTRA_INT_VIDEOS) ?: "0 · 0 MB"
-        val intPhotos = intent.getStringExtra(EXTRA_INT_PHOTOS) ?: "0 · 0 MB"
-        val intFavs = intent.getStringExtra(EXTRA_INT_FAVS) ?: "0 · 0 MB"
+        val intVideos = intent.getStringExtra(EXTRA_INT_VIDEOS) ?: "0 (0 MB)"
+        val intPhotos = intent.getStringExtra(EXTRA_INT_PHOTOS) ?: "0 (0 MB)"
+        val intFavs = intent.getStringExtra(EXTRA_INT_FAVS) ?: "0 (0 MB)"
         val intSynced = intent.getStringExtra(EXTRA_INT_SYNCED) ?: "0 / 0 (0%)"
         val intOther = intent.getStringExtra(EXTRA_INT_OTHER).orEmpty()
 
         val sdTotalMb = intent.getLongExtra(EXTRA_SD_TOTAL_MB, 0L)
         val sdUsedMb = intent.getLongExtra(EXTRA_SD_USED_MB, 0L)
         val sdFreeMb = intent.getLongExtra(EXTRA_SD_FREE_MB, 0L)
-        val sdVideos = intent.getStringExtra(EXTRA_SD_VIDEOS) ?: "0 · 0 MB"
-        val sdPhotos = intent.getStringExtra(EXTRA_SD_PHOTOS) ?: "0 · 0 MB"
-        val sdFavs = intent.getStringExtra(EXTRA_SD_FAVS) ?: "0 · 0 MB"
+        val sdVideos = intent.getStringExtra(EXTRA_SD_VIDEOS) ?: "0 (0 MB)"
+        val sdPhotos = intent.getStringExtra(EXTRA_SD_PHOTOS) ?: "0 (0 MB)"
+        val sdFavs = intent.getStringExtra(EXTRA_SD_FAVS) ?: "0 (0 MB)"
         val sdSynced = intent.getStringExtra(EXTRA_SD_SYNCED) ?: "0 / 0 (0%)"
         val sdOther = intent.getStringExtra(EXTRA_SD_OTHER).orEmpty()
 

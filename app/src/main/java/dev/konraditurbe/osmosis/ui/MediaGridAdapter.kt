@@ -15,6 +15,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import dev.konraditurbe.osmosis.R
 import dev.konraditurbe.osmosis.core.CameraFile
+import dev.konraditurbe.osmosis.core.JpegDims
 import dev.konraditurbe.osmosis.core.TrimRange
 import dev.konraditurbe.osmosis.core.VideoFormats
 import dev.konraditurbe.osmosis.core.thumbUrlPath
@@ -53,6 +54,7 @@ class MediaGridAdapter(
         val sizeMaxMb: Int = Int.MAX_VALUE,
         val res: String = "all",
         val fps: String = "all",
+        val orientation: String = "all", // 'all' | 'landscape' | 'portrait'
         val durMinSec: Int = 0,
         val durMaxSec: Int = Int.MAX_VALUE,
         val dateRange: DateRange = DateRange.ALL,
@@ -66,6 +68,7 @@ class MediaGridAdapter(
             if (sizeMinMb > 0 || sizeMaxMb < maxSizeMb) n++
             if (res != "all") n++
             if (fps != "all") n++
+            if (orientation != "all") n++
             if (durMinSec > 0 || durMaxSec < maxDurSec) n++
             if (dateRange != DateRange.ALL) n++
             if (storage != -1) n++
@@ -86,6 +89,7 @@ class MediaGridAdapter(
     private val all: MutableList<CameraFile> = initial.toMutableList()
     private val downloadedPaths: MutableSet<String> = HashSet()
     private val dlProgress: MutableMap<String, Int> = HashMap()
+    private val burstFrames: MutableMap<String, List<CameraFile>> = HashMap()
 
     var typeFilter: TypeFilter = TypeFilter.ALL; private set
     var favedOnly: Boolean = false; private set
@@ -124,14 +128,26 @@ class MediaGridAdapter(
     /** Bulk MediaStore lookup off-UI (3 folder queries total, never 1 IPC query per file). */
     fun refreshDownloadedCache(files: List<CameraFile> = all.toList()) {
         if (files.isEmpty() || bgExec.isShutdown) return
+        val burstSnapshot = synchronized(burstFrames) { burstFrames.toMap() }
         bgExec.execute {
             val (videos, images, downloads) = MediaDownloader.downloadedNamesSet(context)
             val found = HashSet<String>()
             for (f in files) {
-                val present = when {
-                    f.isVideo -> f.name in videos
-                    f.isImage -> f.name in images
-                    else -> f.name in downloads
+                val frames = f.groupKey?.let { burstSnapshot[it] }
+                val present = if (f.isBurst && frames != null && frames.size > 1) {
+                    frames.all { fr ->
+                        when {
+                            fr.isVideo -> fr.name in videos
+                            fr.isImage -> fr.name in images
+                            else -> fr.name in downloads
+                        }
+                    }
+                } else {
+                    when {
+                        f.isVideo -> f.name in videos
+                        f.isImage -> f.name in images
+                        else -> f.name in downloads
+                    }
                 }
                 if (present) found.add(f.path)
             }
@@ -205,7 +221,7 @@ class MediaGridAdapter(
     }
 
     fun rangeCaps(): Pair<Int, Int> {
-        val rawSizeMb = all.maxOfOrNull { (it.sizeBytes / 1_000_000L).toInt() } ?: 100
+        val rawSizeMb = all.maxOfOrNull { (it.sizeBytes / 1_048_576L).toInt() } ?: 100
         val maxSize = (((rawSizeMb.coerceAtLeast(100) + 99) / 100) * 100)
         val rawDur = all.maxOfOrNull { it.durationSec } ?: 60
         val maxDur = (((rawDur.coerceAtLeast(60) + 29) / 30) * 30)
@@ -232,14 +248,22 @@ class MediaGridAdapter(
         val saved = f.path in downloadedPaths
         if (opts.status == StatusFilter.DOWNLOADED && !saved) return false
         if (opts.status == StatusFilter.PENDING && saved) return false
-        val sizeMb = (f.sizeBytes / 1_000_000L).toInt()
+        val sizeMb = (f.sizeBytes / 1_048_576L).toInt()
         val (maxSize, maxDur) = rangeCaps()
         if ((opts.sizeMinMb > 0 || opts.sizeMaxMb < maxSize) && f.sizeBytes > 0) {
             if (sizeMb < opts.sizeMinMb || sizeMb > opts.sizeMaxMb) return false
         }
         val resLabel = VideoFormats.label(f.resolution).orEmpty()
         if (opts.res != "all" && !resLabel.contains(opts.res, ignoreCase = true)) return false
-        if (opts.fps != "all" && !resLabel.contains(opts.fps, ignoreCase = true)) return false
+        if (opts.fps != "all") {
+            if (!f.isVideo) return false
+            val fileFps = f.resLabel?.filter { it.isDigit() }.orEmpty()
+            if (fileFps != opts.fps) return false
+        }
+        if (opts.orientation != "all") {
+            val orient = JpegDims.orientationLabel(f.resolution)?.lowercase() ?: return false
+            if (orient != opts.orientation) return false
+        }
         if (opts.durMinSec > 0 || opts.durMaxSec < maxDur) {
             if (!f.isVideo) return false
             if (f.durationSec < opts.durMinSec || f.durationSec > opts.durMaxSec) return false
@@ -269,7 +293,7 @@ class MediaGridAdapter(
                 ymd.substring(6, 8).toIntOrNull() ?: return -1, 0, 0, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        return ((cal.timeInMillis - itemCal.timeInMillis) / 86_400_000L).toInt()
+        return kotlin.math.round((cal.timeInMillis - itemCal.timeInMillis) / 86_400_000.0).toInt()
     }
 
     private fun sortedFiltered(): List<CameraFile> {
@@ -431,7 +455,7 @@ class MediaGridAdapter(
         for (i in (headerPos + 1) until rows.size) {
             when (val r = rows[i]) {
                 is Row.Header -> break
-                is Row.Item -> if (!r.file.isBurst) out.add(r.file)
+                is Row.Item -> out.add(r.file)
             }
         }
         return out
@@ -519,22 +543,17 @@ class MediaGridAdapter(
             v.setOnClickListener {
                 val f = file ?: return@setOnClickListener
                 if (selectMode) {
-                    if (f.isBurst) onBurstSkipped()
-                    else toggleMultiSelect(f)
+                    toggleMultiSelect(f)
                 } else {
                     onOpen(f)
                 }
             }
             v.setOnLongClickListener {
                 val f = file ?: return@setOnLongClickListener true
-                if (f.isBurst) {
-                    onBurstSkipped()
-                } else {
-                    selectMode = true
-                    multiSelected.add(f.path)
-                    notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
-                    onSelectionChanged?.invoke()
-                }
+                selectMode = true
+                multiSelected.add(f.path)
+                notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
+                onSelectionChanged?.invoke()
                 true
             }
         }
@@ -545,21 +564,42 @@ class MediaGridAdapter(
             if (isList) {
                 listTitle?.text = f.name
                 listSize?.text = formatSize(f.sizeBytes)
-                val kind = when {
-                    f.isVideo -> formatDur(f.durationSec)
-                    f.isBurst -> "Burst"
-                    f.isPanorama -> "Panorama"
-                    else -> "Photo"
+                if (f.isVideo) {
+                    val parts = mutableListOf(formatDur(f.durationSec))
+                    val rawRes = VideoFormats.label(f.resolution)
+                    if (rawRes != VideoFormats.UNKNOWN) {
+                        parts.add(rawRes.replace(TRAILING_RATIO_RE, ""))
+                    }
+                    JpegDims.aspectRatioLabel(f.resolution)?.let { parts.add(it) }
+                    f.resLabel?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+                    name.text = parts.joinToString(" · ")
+                } else {
+                    val kind = when {
+                        f.isBurst -> "Burst"
+                        f.isPanorama -> "Panorama"
+                        else -> "Image"
+                    }
+                    val parts = mutableListOf(kind)
+                    if (f.ext.isNotBlank()) parts.add(f.ext.uppercase())
+                    JpegDims.formatWxH(f.resolution)?.let { parts.add(it) }
+                    JpegDims.aspectRatioLabel(f.resolution)?.let { parts.add(it) }
+                    name.text = parts.joinToString(" · ")
                 }
-                val res = VideoFormats.label(f.resolution)
-                name.text = if (!res.isNullOrBlank()) "$kind · $res" else kind
             } else {
-                name.text = when {
-                    f.isVideo -> formatDur(f.durationSec)
-                    f.isBurst -> "BURST"
-                    else -> f.ext.ifBlank { "JPG" }
+                when {
+                    f.isVideo -> {
+                        name.visibility = View.VISIBLE
+                        name.text = formatDur(f.durationSec)
+                    }
+                    f.isBurst -> {
+                        name.visibility = View.VISIBLE
+                        name.text = "Burst"
+                    }
+                    else -> {
+                        name.visibility = View.GONE
+                        name.text = ""
+                    }
                 }
-                if (f.isVideo && f.durationSec <= 0) meta.load(f, name, "VIDEO")
             }
             bindBadges(f)
             bindSelection(f)
@@ -579,7 +619,7 @@ class MediaGridAdapter(
 
         fun bindSelection(f: CameraFile) {
             val isSel = selectMode && f.path in multiSelected
-            checkWrap.visibility = if (selectMode && !f.isBurst) View.VISIBLE else View.GONE
+            checkWrap.visibility = if (selectMode) View.VISIBLE else View.GONE
             checkWrap.setBackgroundResource(if (isSel) R.drawable.bg_select_ring_checked else R.drawable.bg_select_ring)
             checkIcon.visibility = if (isSel) View.VISIBLE else View.GONE
             selBorder?.visibility = if (isSel) View.VISIBLE else View.GONE
@@ -604,7 +644,7 @@ class MediaGridAdapter(
     }
 
     private fun formatDur(sec: Int): String {
-        if (sec <= 0) return "0:00"
+        if (sec <= 0) return "0:01"
         val m = sec / 60
         val s = sec % 60
         return "%d:%02d".format(m, s)
@@ -643,45 +683,83 @@ class MediaGridAdapter(
         onSelectionChanged?.invoke()
     }
 
+    fun setBurstFrames(groupKey: String, frames: List<CameraFile>) {
+        if (frames.isEmpty()) return
+        synchronized(burstFrames) { burstFrames[groupKey] = frames }
+        val leads = all.filter { it.groupKey == groupKey }
+        if (leads.isNotEmpty()) refreshDownloadedCache(leads)
+        onSelectionChanged?.invoke()
+    }
+
+    fun hasUnexpandedBurstInSelection(): Boolean =
+        multiSelectedFiles().any { f ->
+            val key = f.groupKey
+            f.isBurst && key != null && synchronized(burstFrames) { !burstFrames.containsKey(key) }
+        }
+
     fun multiSelectedFiles(): List<CameraFile> =
         multiSelected.mapNotNull { path -> all.firstOrNull { it.path == path } }
 
     fun multiSelectedCount(): Int = multiSelected.size
 
-    fun multiSelectedBytes(): Long = multiSelectedFiles().sumOf { it.sizeBytes.coerceAtLeast(0L) }
+    fun multiSelectedBytes(): Long = multiSelectedFiles().sumOf { f ->
+        val key = f.groupKey
+        val expanded = if (f.isBurst && key != null) synchronized(burstFrames) { burstFrames[key] } else null
+        if (expanded != null && expanded.any { it.sizeBytes > 0L }) {
+            expanded.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+        } else {
+            f.sizeBytes.coerceAtLeast(0L)
+        }
+    }
 
     fun hasSavedInMultiSelection(): Boolean = multiSelected.any { it in downloadedPaths }
 
     fun allVisibleSelectableSelected(): Boolean {
-        val visible = rows.mapNotNull { (it as? Row.Item)?.file }.filter { !it.isBurst }
+        val visible = rows.mapNotNull { (it as? Row.Item)?.file }
         return visible.isNotEmpty() && visible.all { it.path in multiSelected }
     }
 
     fun allVisiblePendingSelected(): Boolean {
-        val pending = rows.mapNotNull { (it as? Row.Item)?.file }.filter { !it.isBurst && it.path !in downloadedPaths }
+        val pending = rows.mapNotNull { (it as? Row.Item)?.file }.filter { it.path !in downloadedPaths }
         if (pending.isEmpty()) return true
         return !hasSavedInMultiSelection() && pending.all { it.path in multiSelected }
     }
 
     fun selectAllVisibleMulti(): Int {
-        var skipped = 0
         val changed = ArrayList<String>()
         for (r in rows) if (r is Row.Item) {
-            if (r.file.isBurst) skipped++
-            else if (multiSelected.add(r.file.path)) changed.add(r.file.path)
+            if (multiSelected.add(r.file.path)) changed.add(r.file.path)
         }
         if (changed.isNotEmpty()) notifySelectionChanged(changed)
         onSelectionChanged?.invoke()
-        return skipped
+        return 0
     }
 
     fun selectAllVisiblePendingMulti() {
         multiSelected.clear()
-        for (r in rows) if (r is Row.Item && !r.file.isBurst && r.file.path !in downloadedPaths) {
+        for (r in rows) if (r is Row.Item && r.file.path !in downloadedPaths) {
             multiSelected.add(r.file.path)
         }
         notifyItemRangeChanged(0, rows.size, PAYLOAD_SELECTION)
         onSelectionChanged?.invoke()
+    }
+
+    fun enqueueFiles(files: List<CameraFile>): List<CameraFile> {
+        val added = ArrayList<CameraFile>(files.size)
+        val inAll = all.mapTo(HashSet()) { it.path }
+        for (f in files) {
+            if (f.path in downloadedPaths) continue
+            if (!selected.containsKey(f.path)) {
+                selected[f.path] = null
+                if (f.path !in inAll) selectedMember[f.path] = f
+                added.add(f)
+            }
+        }
+        if (added.isNotEmpty()) {
+            for (f in added) rowIndexOfPath(f.path).takeIf { it >= 0 }?.let { notifyItemChanged(it, PAYLOAD_BADGE) }
+            onQueueChanged?.invoke()
+        }
+        return added
     }
 
     fun queueMultiSelectedAndExit(): List<CameraFile> {
@@ -748,21 +826,27 @@ class MediaGridAdapter(
     fun totalFiles() = all.size
     fun allFilesSnapshot(): List<CameraFile> = all.toList()
 
-    /** Backfills a real HTTP Content-Length size for records the DUML manifest left at 0 (e.g. >4 GiB 4K videos). */
-    fun updateFileSize(path: String, sizeBytes: Long) {
-        if (sizeBytes <= 0L) return
+    /** Backfills HTTP Content-Length size and/or JPEG pixel dimensions for files missing manifest metadata. */
+    fun updateFileMeta(path: String, sizeBytes: Long, resolution: String? = null) {
         val idx = all.indexOfFirst { it.path == path }
-        if (idx < 0 || all[idx].sizeBytes == sizeBytes) return
-        all[idx] = all[idx].copy(sizeBytes = sizeBytes)
+        if (idx < 0) return
+        val cur = all[idx]
+        val newSize = if (sizeBytes > 0L) sizeBytes else cur.sizeBytes
+        val newRes = if (!resolution.isNullOrBlank()) resolution else cur.resolution
+        if (newSize == cur.sizeBytes && newRes == cur.resolution) return
+        val updated = cur.copy(sizeBytes = newSize, resolution = newRes)
+        all[idx] = updated
         val rowIdx = rowIndexOfPath(path)
         if (rowIdx >= 0) {
             val row = rows.getOrNull(rowIdx) as? Row.Item
             if (row != null) {
-                rows = rows.toMutableList().also { it[rowIdx] = row.copy(file = all[idx]) }
+                rows = rows.toMutableList().also { it[rowIdx] = row.copy(file = updated) }
                 notifyItemChanged(rowIdx)
             }
         }
     }
+
+    fun updateFileSize(path: String, sizeBytes: Long) = updateFileMeta(path, sizeBytes, null)
 
     fun clearQueue() {
         val keys = selected.keys.toList()
@@ -872,5 +956,6 @@ class MediaGridAdapter(
         private const val PAYLOAD_SELECTION = "selection"
         private const val PAYLOAD_BADGE = "badge"
         private const val PAYLOAD_DL = "dl"
+        private val TRAILING_RATIO_RE = Regex("\\s+\\d+:\\d+$")
     }
 }

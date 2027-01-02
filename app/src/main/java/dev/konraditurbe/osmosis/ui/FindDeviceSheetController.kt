@@ -43,7 +43,7 @@ class FindDeviceSheetController(
     private var root: View? = null
 
     fun show() {
-        val d = dialog ?: BottomSheetDialog(context).also { sheet ->
+        val d = dialog ?: BlurredBottomSheetDialog(context).also { sheet ->
             val v = LayoutInflater.from(context).inflate(R.layout.sheet_find_device, null)
             root = v
             sheet.setContentView(v)

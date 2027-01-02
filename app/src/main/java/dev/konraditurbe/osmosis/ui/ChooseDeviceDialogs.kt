@@ -64,7 +64,7 @@ object ChooseDeviceDialogs {
     }
 
     fun showAboutSheet(activity: Activity) {
-        val dlg = BottomSheetDialog(activity)
+        val dlg = BlurredBottomSheetDialog(activity)
         val dp = activity.resources.displayMetrics.density
         val pad = (20 * dp).toInt()
         val box = LinearLayout(activity).apply {

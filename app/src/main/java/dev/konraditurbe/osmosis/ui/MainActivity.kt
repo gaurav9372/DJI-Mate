@@ -348,6 +348,10 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     // manifest, a grid emptied to 0 files and a dead session — from four deletes the camera had accepted.
     // Serialized, they queue behind each other instead.
     private val cmdExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val burstExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val burstLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val burstGroupCache = java.util.concurrent.ConcurrentHashMap<String, List<CameraFile>>()
+    private val burstExpanding = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     // Pairing PIN string sent in SetPairingPIN — an app-chosen token (any value pairs; the camera
     // shows its approval popup once, then stores it for silent re-pair). Overridable via
@@ -759,6 +763,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         main.removeCallbacks(pruneStaleRunnable)
         main.removeCallbacks(scanBurstEnd)
         findDeviceSheet?.dismiss()
+        dev.konraditurbe.osmosis.net.PreviewNav.clear()
         dev.konraditurbe.osmosis.net.DownloadBridge.clearCallbacks()
         // Deliberately NOT closing the log file here: GPS sync runs as a foreground service and the
         // user is usually out with the Activity long gone, so the file has to stay open for it. Every
@@ -778,6 +783,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         imageLoader?.shutdown()
         metaLoader?.shutdown()
         cmdExec.shutdownNow()
+        burstExec.shutdownNow()
     }
 
     private var scanBurstActive = false
@@ -1393,7 +1399,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             view.findViewById<TextView>(R.id.rtmpEisLabel).text = getString(R.string.rtmp_eis_unsupported)
         }
 
-        val dlg = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val dlg = BlurredBottomSheetDialog(this)
         view.findViewById<TextView>(R.id.rtmpSheetTitle).text = getString(R.string.rtmp_title, r.name ?: r.mac)
         view.findViewById<View>(R.id.btnRtmpStart).setOnClickListener {
             val u = url.text.toString().trim()
@@ -2342,11 +2348,15 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             adapter?.replaceFiles(files)
             galEmptyWrap.visibility = if (adapter?.visibleFiles().isNullOrEmpty()) View.VISIBLE else View.GONE
             updateQueueAndSelectionUi()
+            backfillMissingSizes(files)
             return
         }
         imageLoader?.shutdown()
         metaLoader?.shutdown()
         adapter?.release()
+        burstGroupCache.clear()
+        burstLocks.clear()
+        burstExpanding.clear()
         val loader = ImageLoader(http, ::logLine)
         loader.onLoadProgress = { pending, completed, total ->
             if (!loadingManifest) {
@@ -2364,17 +2374,35 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         val ad = MediaGridAdapter(
             this, files, loader, ml, gridCols,
             onOpen = { openPreview(it) },
-            onBurstSkipped = { toast(getString(R.string.burst_skip_multiselect)) },
+            onBurstSkipped = {},
         )
         adapter = ad
         ad.onQueueChanged = { updateQueueAndSelectionUi() }
-        ad.onSelectionChanged = { updateQueueAndSelectionUi() }
+        ad.onSelectionChanged = {
+            updateQueueAndSelectionUi()
+            if (ad.selectMode) prefetchSelectedBursts(ad.multiSelectedFiles())
+        }
         ad.onVisibleCountChanged = { count ->
             galEmptyWrap.visibility = if (count == 0) View.VISIBLE else View.GONE
         }
         dev.konraditurbe.osmosis.net.PreviewNav.isQueued = { p -> ad.isQueuedPath(p) }
         dev.konraditurbe.osmosis.net.PreviewNav.trimFor = { p -> ad.trimForPath(p) }
         dev.konraditurbe.osmosis.net.PreviewNav.setQueued = { p, q, t, m -> ad.setQueuedByPath(p, q, t, m) }
+        dev.konraditurbe.osmosis.net.PreviewNav.expandBurst = { f, onResult ->
+            val dl = datalink
+            val key = f.groupKey
+            val cached = key?.let { burstGroupCache[it] }
+            if (cached != null) {
+                onResult(cached)
+            } else if (dl == null) {
+                onResult(emptyList())
+            } else {
+                burstExec.execute {
+                    val frames = if (datalink === dl && !isFinishing && !isDestroyed) expandBurstCached(f, dl) else emptyList()
+                    main.post { onResult(frames) }
+                }
+            }
+        }
         dev.konraditurbe.osmosis.net.PreviewNav.toggleFavorite = { f, on, onResult ->
             val dl = datalink
             val h = if (f.opHandle != 0L) f.opHandle else f.cmdHandle
@@ -2453,29 +2481,50 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         logLine("Grid ready: ${files.size} files.")
     }
 
-    /** Backfills real 64-bit HTTP Content-Length sizes for files whose DUML manifest size is 0 (e.g. >4 GiB clips). */
+    /** Backfills real 64-bit HTTP Content-Length sizes (>4 GiB clips) first, then JPEG W×H dimensions. */
     private fun backfillMissingSizes(files: List<CameraFile>) {
-        val missing = files.filter { it.sizeBytes <= 0L && !it.isBurst }
-        if (missing.isEmpty()) return
+        val sizeCandidates = files.filter { !it.isBurst && it.sizeBytes <= 0L }
+        val dimCandidates = files.filter { !it.isVideo && it.resolution.isNullOrBlank() && it.ext.uppercase() in setOf("JPG", "JPEG") }
+        if (sizeCandidates.isEmpty() && dimCandidates.isEmpty()) return
         Thread {
-            var updatedAny = false
-            for (f in missing) {
-                if (isFinishing || isDestroyed) break
-                val len = runCatching { http.head(f.urlPath()) }.getOrDefault(-1L)
-                if (len > 0L) {
-                    updatedAny = true
+            var updatedSize = false
+            // Pass 1: Fast HTTP HEAD sizes first so Videos & System Files settle immediately.
+            for (f in sizeCandidates) {
+                if (isFinishing || isDestroyed) return@Thread
+                val newSize = runCatching { http.head(f.urlPath()) }.getOrDefault(-1L)
+                if (newSize > 0L) {
+                    updatedSize = true
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
-                            adapter?.updateFileSize(f.path, len)
+                            adapter?.updateFileMeta(f.path, newSize, null)
                             if (activeTab == HomeTab.INFO) renderBatteryAndInfo()
                         }
                     }
                 }
             }
-            if (updatedAny) {
+            if (updatedSize) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && activeTab == HomeTab.INFO) {
                         renderBatteryAndInfo()
+                    }
+                }
+            }
+            // Pass 2: Slower JPEG header reads for list-view dimensions & aspect ratio.
+            for (f in dimCandidates) {
+                if (isFinishing || isDestroyed) return@Thread
+                val hdr = runCatching { http.getHeadBytes(f.urlPath(), 524_288) }.getOrNull()
+                val parsed = hdr?.let { bytes ->
+                    dev.konraditurbe.osmosis.core.JpegDims.parseDimensions(bytes) ?: run {
+                        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                        if (opts.outWidth > 0 && opts.outHeight > 0) "${opts.outWidth}x${opts.outHeight}" else null
+                    }
+                }
+                if (!parsed.isNullOrBlank()) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            adapter?.updateFileMeta(f.path, -1L, parsed)
+                        }
                     }
                 }
             }
@@ -2764,8 +2813,13 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         ctxDownload.setOnClickListener {
             val ad = adapter ?: return@setOnClickListener
             if (ad.hasSavedInMultiSelection() || ad.multiSelectedCount() == 0) return@setOnClickListener
-            val queued = ad.queueMultiSelectedAndExit()
-            if (queued.isNotEmpty()) {
+            val picked = ad.multiSelectedFiles().filter { !ad.isDownloaded(it.path) }
+            if (picked.isEmpty()) {
+                ad.exitSelectMode()
+                return@setOnClickListener
+            }
+            fun dispatchQueued(queued: List<CameraFile>) {
+                if (queued.isEmpty()) return
                 if (downloadRunning) {
                     val queuedPaths = queued.mapTo(HashSet()) { it.path }
                     val extras = ad.selectedEntriesWithKeys()
@@ -2799,6 +2853,29 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                     onDownloadClicked()
                 }
             }
+            val bursts = picked.filter { it.isBurst }
+            val dl = datalink
+            if (bursts.isEmpty() || dl == null) {
+                dispatchQueued(ad.queueMultiSelectedAndExit())
+            } else {
+                ad.exitSelectMode()
+                toast(if (bursts.size == 1) "Expanding burst…" else "Expanding ${bursts.size} bursts…")
+                Thread {
+                    val expanded = ArrayList<CameraFile>()
+                    for (f in picked) {
+                        if (f.isBurst) {
+                            expanded.addAll(expandBurstCached(f, dl))
+                        } else {
+                            expanded.add(f)
+                        }
+                    }
+                    main.post {
+                        if (!isFinishing && !isDestroyed) {
+                            dispatchQueued(ad.enqueueFiles(expanded))
+                        }
+                    }
+                }.start()
+            }
         }
 
         // Queue tab controls
@@ -2810,6 +2887,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             dlProgressMap.clear()
             downloadPaused = false
             pauseDownloadRequested = false
+            dev.konraditurbe.osmosis.net.DownloadBridge.pausedSegment = null
             adapter?.clearQueue()
             updateQueueAndSelectionUi()
         }
@@ -2847,10 +2925,11 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 val saved = dlCompletedRows.size.coerceAtLeast(dlSessionSavedCount)
                 val totalQueued = (dlCompletedRows.size + paths.size).coerceAtLeast(saved)
                 val doneBytes = dlCompletedRows.sumOf { it.sizeBytes }
-                val elapsedSec = ((System.currentTimeMillis() - dlSessionStartedMs) / 1000L).coerceAtLeast(1L)
+                val elapsedSec = ((android.os.SystemClock.elapsedRealtime() - dlSessionStartedElapsedMs) / 1000L).coerceAtLeast(1L)
                 downloadPaused = false
                 pauseDownloadRequested = false
                 cancelDownloadRequested = false
+                dev.konraditurbe.osmosis.net.DownloadBridge.pausedSegment = null
                 dlSessionOrder.clear()
                 dlProgressMap.clear()
                 dlActiveKey = null
@@ -2940,6 +3019,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     private var dlSessionTotalCount = 0
     private var dlSessionSavedCount = 0
     private var dlSessionStartedMs = 0L
+    private var dlSessionStartedElapsedMs = 0L
     @Volatile private var dlPendingExtraBytes = 0L
     @Volatile private var dlLastOverallDoneBytes = 0L
     @Volatile private var dlCurrentSessionTotalBytes = 0L
@@ -3127,7 +3207,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
 
         if (inSelect && ad != null) {
             val bytes = ad.multiSelectedBytes()
-            selRibbonSize.text = fmtBytes(bytes)
+            val approx = ad.hasUnexpandedBurstInSelection()
+            selRibbonSize.text = if (approx && bytes > 0) "~${fmtBytes(bytes)}" else fmtBytes(bytes)
             val etaSec = if (bytes > 0 && lastDlSpeedBytesPerSec > 0) (bytes / lastDlSpeedBytesPerSec).coerceAtLeast(1) else 0
             selRibbonEta.text = if (etaSec > 0) "· Est. ~${fmtEta(etaSec)}" else "· Est. —"
             btnSelectPending.visibility = if (!ad.allVisiblePendingSelected()) View.VISIBLE else View.GONE
@@ -3262,6 +3343,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             HomeFeatureSlide(R.drawable.ic_lucide_radio, "GPS Sync & RTMP Stream", "Stream phone GPS via Bluetooth or go live over your hotspot."),
             HomeFeatureSlide(R.drawable.ic_lucide_shield, "100% Private & Local", "No cloud uploads, no tracking, zero account required."),
             HomeFeatureSlide(R.drawable.ic_lucide_sliders, "Filters & Sorting", "Organize by date, size, type, or favorites in an instant."),
+            HomeFeatureSlide(R.drawable.ic_lucide_hard_drive, "Device Overview", "Live battery health, charging status, and storage breakdown at a glance."),
+            HomeFeatureSlide(R.drawable.ic_lucide_bar_chart, "Stats & Insights", "Track transfer speeds, history, and realistic ETA estimates per camera."),
             HomeFeatureSlide(R.drawable.ic_lucide_layers, "More Features", "Frame capture, lossless clip trimming, and dark-first design.")
         )
         homeFeaturePager.adapter = HomeFeatureAdapter(slides) {
@@ -3354,22 +3437,35 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     }
 
     private fun buildHomeDots(count: Int, active: Int) {
-        homeSliderDots.removeAllViews()
         val d = resources.displayMetrics.density
+        if (homeSliderDots.childCount != count) {
+            homeSliderDots.removeAllViews()
+            for (i in 0 until count) {
+                val dot = View(this).apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        (6 * d).toInt(),
+                        (6 * d).toInt()
+                    ).apply {
+                        marginStart = if (i == 0) 0 else (6 * d).toInt()
+                    }
+                    setOnClickListener { homeFeaturePager.setCurrentItem(i, true) }
+                }
+                homeSliderDots.addView(dot)
+            }
+        }
         for (i in 0 until count) {
             val isAct = i == active
-            val dot = View(this).apply {
-                setBackgroundResource(if (isAct) R.drawable.bg_dot_active else R.drawable.bg_dot_inactive)
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    ((if (isAct) 18 else 6) * d).toInt(),
-                    (6 * d).toInt()
-                ).apply {
-                    marginStart = if (i == 0) 0 else (6 * d).toInt()
-                }
-                setOnClickListener { homeFeaturePager.setCurrentItem(i, true) }
+            val dot = homeSliderDots.getChildAt(i)
+            dot.setBackgroundResource(if (isAct) R.drawable.bg_dot_active else R.drawable.bg_dot_inactive)
+            val lp = dot.layoutParams as android.widget.LinearLayout.LayoutParams
+            val targetW = ((if (isAct) 18 else 6) * d).toInt()
+            if (lp.width != targetW) {
+                lp.width = targetW
+                dot.layoutParams = lp
             }
-            homeSliderDots.addView(dot)
+            dot.setOnClickListener { homeFeaturePager.setCurrentItem(i, true) }
         }
+        homeSliderDots.invalidate()
     }
 
     private fun cleanupDownloadOnDisconnect() {
@@ -3530,9 +3626,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             val otherBytes = (usedBytes - mediaBytes).coerceAtLeast(0L)
             val otherText = if (usedMbForStore > 0 && otherBytes >= 1_048_576L) "~${fmt(otherBytes)}" else ""
             return arrayOf(
-                "${vids.size} · ${fmt(vids.sumOf { it.sizeBytes })}",
-                "${photos.size} · ${fmt(photos.sumOf { it.sizeBytes })}",
-                "${favs.size} · ${fmt(favs.sumOf { it.sizeBytes })}",
+                "${vids.size} (${fmt(vids.sumOf { it.sizeBytes })})",
+                "${photos.size} (${fmt(photos.sumOf { it.sizeBytes })})",
+                "${favs.size} (${fmt(favs.sumOf { it.sizeBytes })})",
                 "$synced / ${sub.size} ($syncPct%)",
                 otherText,
             )
@@ -3700,6 +3796,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 }
                 val endInit = java.util.Calendar.getInstance().apply {
                     if (statsCustomToMs > 0L) timeInMillis = statsCustomToMs else timeInMillis = nowCal.timeInMillis
+                    if (timeInMillis < from.timeInMillis) timeInMillis = from.timeInMillis
                 }
                 android.app.DatePickerDialog(
                     this,
@@ -4198,17 +4295,59 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         }
     }
 
+    private fun expandBurstCached(f: CameraFile, dl: MediaSession): List<CameraFile> {
+        val key = f.groupKey ?: return listOf(f)
+        burstGroupCache[key]?.let { return it }
+        val lock = burstLocks.computeIfAbsent(key) { Any() }
+        synchronized(lock) {
+            burstGroupCache[key]?.let { return it }
+            val frames = runCatching { dl.expandBurstGroup(f) }.getOrElse { listOf(f) }
+            if (frames.isNotEmpty()) {
+                burstGroupCache[key] = frames
+                main.post {
+                    if (!isFinishing && !isDestroyed) {
+                        adapter?.setBurstFrames(key, frames)
+                    }
+                }
+            }
+            return frames
+        }
+    }
+
+    private fun prefetchSelectedBursts(selected: List<CameraFile>) {
+        val dl = datalink ?: return
+        for (f in selected) {
+            val key = f.groupKey ?: continue
+            if (!f.isBurst || burstGroupCache.containsKey(key) || !burstExpanding.add(key)) continue
+            burstExec.execute {
+                try {
+                    if (datalink === dl && !isFinishing && !isDestroyed) {
+                        expandBurstCached(f, dl)
+                    }
+                } finally {
+                    burstExpanding.remove(key)
+                }
+            }
+        }
+    }
+
     /** Open the full-screen preview for the tapped cell; queue changes flow back via the launcher. For a
-     *  burst/interval group, first enumerate its frames off-UI (DUML group-expand, no probing) so the
-     *  viewer opens with the thumbnail strip ready. */
+     *  burst/interval group, first enumerate its frames off-UI (cached) so the viewer opens with the
+     *  thumbnail strip ready. */
     private fun openPreview(f: CameraFile) {
         val dl = datalink
+        val key = f.groupKey
         if (f.isBurst && dl != null) {
-            toast(getString(if (f.isVideo) R.string.loading_chapters else R.string.loading_burst))
-            Thread {
-                val frames = runCatching { dl.expandBurstGroup(f) }.getOrElse { listOf(f) }
-                main.post { launchPreview(f, frames) }
-            }.start()
+            val cached = key?.let { burstGroupCache[it] }
+            if (cached != null) {
+                launchPreview(f, cached)
+            } else {
+                toast(getString(if (f.isVideo) R.string.loading_chapters else R.string.loading_burst))
+                Thread {
+                    val frames = expandBurstCached(f, dl)
+                    main.post { launchPreview(f, frames) }
+                }.start()
+            }
         } else launchPreview(f, emptyList())
     }
 
@@ -4439,9 +4578,11 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         pauseDownloadRequested = false
         downloadPaused = false
         val startedMs = System.currentTimeMillis()
+        val startedElapsedMs = android.os.SystemClock.elapsedRealtime()
         dlPendingExtraBytes = 0L
         if (!isResuming) {
             dlSessionStartedMs = startedMs
+            dlSessionStartedElapsedMs = startedElapsedMs
             dlSessionTotalCount = jobs.size
             dlSessionSavedCount = 0
             dlLastOverallDoneBytes = 0L
@@ -4479,9 +4620,10 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 if (done && key != null) {
                     doneKeys.add(key)
                     savedCount++
-                    // Only mark the grid cell downloaded when the FULL original file landed
-                    // (never for a trimmed slice or a non-lead burst frame).
-                    val isFullOriginal = job != null && job.trim == null && job.file.path == key
+                    // Only mark the grid cell downloaded when the FULL original non-burst file landed
+                    // (for bursts, refreshDownloadedCache checks that ALL frames in the group are saved).
+                    val isFullOriginal = job != null && !job.file.isBurst && job.trim == null && job.file.path == key
+                    val burstKeyToRefresh = job?.file?.takeIf { it.isBurst }?.groupKey
                     val sz = if (job != null && job.trim != null && job.file.durationSec > 0) {
                         (job.file.sizeBytes * job.trim.durationMs / (job.file.durationSec * 1000L)).coerceAtLeast(1L)
                     } else (job?.file?.sizeBytes ?: 0L).coerceAtLeast(0L)
@@ -4495,7 +4637,12 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                         }
                         adapter?.dequeuePaths(listOf(key))
                         queueAdapter?.markDone(key)
-                        if (isFullOriginal) adapter?.markDownloaded(key)
+                        if (isFullOriginal) {
+                            adapter?.markDownloaded(key)
+                        } else if (burstKeyToRefresh != null) {
+                            val leads = adapter?.allFilesSnapshot()?.filter { it.groupKey == burstKeyToRefresh }.orEmpty()
+                            if (leads.isNotEmpty()) adapter?.refreshDownloadedCache(leads)
+                        }
                         updateQueueAndSelectionUi()
                     }
                 } else if (!done && key != null) {
@@ -4561,7 +4708,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 val fp = if (fileTotal > 0) (fileDone * 100 / fileTotal).toInt().coerceIn(0, 100) else 0
                 if (op == lastO && fp == lastF) return
                 lastO = op; lastF = fp
-                val elapsedSec = ((System.currentTimeMillis() - startedMs) / 1000.0).coerceAtLeast(0.5)
+                val elapsedSec = ((android.os.SystemClock.elapsedRealtime() - startedElapsedMs) / 1000.0).coerceAtLeast(0.5)
                 val speed = (overallDone / elapsedSec).toLong().coerceAtLeast(1L)
                 lastDlSpeedBytesPerSec = speed
                 val key = dlActiveKey
@@ -4617,7 +4764,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             destPath = "DCIM/TesserSync",
             onFinished = {
                 // Runs on main AFTER DownloadService has cleared workerRunning & DownloadBridge.running.
-                val elapsedSec = ((System.currentTimeMillis() - dlSessionStartedMs) / 1000L).coerceAtLeast(1L)
+                val elapsedSec = ((android.os.SystemClock.elapsedRealtime() - dlSessionStartedElapsedMs) / 1000L).coerceAtLeast(1L)
                 val wasPaused = batchWasPaused
                 val wasCancelled = batchWasCancelled
                 val totalSaved = maxOf(dlCompletedRows.size, priorDoneCount + batchSaved, dlSessionSavedCount + batchSaved)
@@ -4627,6 +4774,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 downloadRunning = false
                 cancelDownloadRequested = false
                 pauseDownloadRequested = false
+                imageLoader?.retryDeferred()
 
                 if (wasPaused && !wasCancelled) {
                     adapter?.dequeuePaths(doneKeys.toList())

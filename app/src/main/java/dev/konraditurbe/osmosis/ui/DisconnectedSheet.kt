@@ -28,7 +28,7 @@ object DisconnectedSheet {
         if (activity.isFinishing || activity.isDestroyed) return
         activeSheet?.let { runCatching { it.dismiss() } }
 
-        val dlg = BottomSheetDialog(activity)
+        val dlg = BlurredBottomSheetDialog(activity)
         val dp = activity.resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
 

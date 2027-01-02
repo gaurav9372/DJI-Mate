@@ -37,7 +37,7 @@ class ConnectionSheetController(
         view.findViewById<TextView>(R.id.connSheetTitle).text = "Connecting to $modelName"
         view.findViewById<TextView>(R.id.connSheetSub).text = "$ssid · Keep phone & camera close together"
         view.findViewById<TextView>(R.id.connDesc1).text = "Tap Accept on camera screen if prompted"
-        val dlg = BottomSheetDialog(activity)
+        val dlg = BlurredBottomSheetDialog(activity)
         dlg.setContentView(view)
         dlg.setCancelable(true)
         view.findViewById<View>(R.id.btnConnCancel).setOnClickListener { dlg.cancel() }

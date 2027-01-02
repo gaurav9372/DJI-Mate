@@ -29,7 +29,7 @@ object GalleryFilterSheet {
         hasDualStorage: Boolean,
         onApply: (MediaGridAdapter.FilterOptions) -> Unit,
     ) {
-        val dlg = BottomSheetDialog(ctx)
+        val dlg = BlurredBottomSheetDialog(ctx)
         val dp = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
 
@@ -249,11 +249,27 @@ object GalleryFilterSheet {
                 onPick = { k -> draft = draft.copy(res = k); draw() }
             )
 
+            val availableFps = files
+                .filter { it.isVideo }
+                .mapNotNull { it.resLabel?.filter { ch -> ch.isDigit() }?.toIntOrNull() }
+                .distinct()
+                .sorted()
+                .map { it.toString() }
+            val fpsKeys = (if (availableFps.isNotEmpty()) availableFps else listOf("25", "30", "50", "60", "120"))
+                .let { list -> if (draft.fps != "all" && draft.fps !in list) (list + draft.fps).sortedBy { it.toIntOrNull() ?: 0 } else list }
+            val fpsOptions = listOf("all" to "All") + fpsKeys.map { it to "${it}fps" }
             addPillRow(
                 "Frame rate",
-                listOf("all" to "All", "30" to "30fps", "60" to "60fps", "120" to "120fps"),
+                fpsOptions,
                 isSelected = { k -> draft.fps == k },
                 onPick = { k -> draft = draft.copy(fps = k); draw() }
+            )
+
+            addPillRow(
+                "Orientation",
+                listOf("all" to "All", "landscape" to "Landscape", "portrait" to "Portrait"),
+                isSelected = { k -> draft.orientation == k },
+                onPick = { k -> draft = draft.copy(orientation = k); draw() }
             )
 
             // Dual-thumb Duration range slider (videos)

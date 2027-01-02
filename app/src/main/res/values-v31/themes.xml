@@ -1,0 +1,10 @@
+<resources>
+    <!-- API 31+ (Android 12+): native GPU blur behind all bottom sheets. -->
+    <style name="ThemeOverlay.Osmosis.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBlurBehindEnabled">true</item>
+        <item name="android:windowBlurBehindRadius">22dp</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.30</item>
+    </style>
+</resources>

@@ -93,7 +93,7 @@ class MediaDownloader(
             val sz = sizes[i]
             p.onFileStart(i, displayName(job), sz)
             val tick = { done: Long -> p.onTick(done, overallBase + done) }
-            val r = if (job.trim != null) downloadTrimmed(job.file, job.trim, shouldCancel, isPaused, tick)
+            val (r, writtenBytes) = if (job.trim != null) downloadTrimmed(job.file, job.trim, shouldCancel, isPaused, tick)
             else downloadOne(job.file, sz, shouldCancel, isPaused, tick)
             when (r) {
                 Result.SAVED -> saved++
@@ -101,10 +101,15 @@ class MediaDownloader(
                 Result.FAILED -> failed++
                 Result.CANCELLED, Result.PAUSED -> Unit
             }
+            val actualBytes = when {
+                r != Result.SAVED -> 0L
+                writtenBytes > 0L -> writtenBytes
+                else -> sz
+            }
             p.onFileDone(i, r == Result.SAVED || r == Result.SKIPPED)
-            p.onFileOutcome(i, r.name, if (r == Result.SAVED) sz else 0L)
+            p.onFileOutcome(i, r.name, actualBytes)
             if (r == Result.CANCELLED || r == Result.PAUSED || shouldCancel()) break
-            overallBase += sz
+            overallBase += if (writtenBytes > 0L) writtenBytes else sz
             i++
         }
         p.onComplete(saved, skipped, failed)
@@ -134,7 +139,7 @@ class MediaDownloader(
         shouldCancel: () -> Boolean,
         isPaused: () -> Boolean,
         tick: (Long) -> Unit,
-    ): Result {
+    ): Pair<Result, Long> {
         val resolver = context.contentResolver
         val key = "dl_" + f.path
 
@@ -143,8 +148,8 @@ class MediaDownloader(
             val tracked = u
             if (tracked != null && runCatching { resolver.openFileDescriptor(tracked, "rw")?.close() }.isFailure) u = null
             if (u == null) {
-                if (isAlreadyDownloaded(f)) { log("skip ${f.name} (already saved)"); return Result.SKIPPED }
-                u = createPending(f, f.name) ?: run { log("insert failed: ${f.name}"); return Result.FAILED }
+                if (isAlreadyDownloaded(f)) { log("skip ${f.name} (already saved)"); return Result.SKIPPED to 0L }
+                u = createPending(f, f.name) ?: run { log("insert failed: ${f.name}"); return Result.FAILED to 0L }
                 prefs.edit().putString(key, u.toString()).apply()
             }
             u
@@ -154,7 +159,7 @@ class MediaDownloader(
             ?: run {
                 log("open failed: ${f.name}")
                 synchronized(prefsLock) { prefs.edit().remove(key).apply() }
-                return Result.FAILED
+                return Result.FAILED to 0L
             }
         val startOffset = initialPfd.statSize.coerceAtLeast(0L)
 
@@ -162,10 +167,10 @@ class MediaDownloader(
             runCatching { initialPfd.close() }
             if (!markComplete(uri)) {
                 log("markComplete failed: ${f.name}")
-                return Result.FAILED
+                return Result.FAILED to 0L
             }
             synchronized(prefsLock) { prefs.edit().remove(key).apply() }
-            return Result.SAVED
+            return Result.SAVED to startOffset
         }
         if (startOffset > 0) log("resuming ${f.name} at ${startOffset / 1_000_000} MB")
 
@@ -197,13 +202,14 @@ class MediaDownloader(
         var barren = 0                    // consecutive attempts that moved no bytes at all
         while (true) {
             val pfdN = if (attempt == 0) initialPfd else runCatching { resolver.openFileDescriptor(uri, "rw") }.getOrNull()
-                ?: run { log("reopen failed: ${f.name}"); return Result.FAILED }
+                ?: run { log("reopen failed: ${f.name}"); return Result.FAILED to 0L }
             if (attempt > 0) offset = pfdN.statSize.coerceAtLeast(0L)
 
             val outcome: HttpClient.Fetch
             var after: Long
+            var fos: FileOutputStream? = null
             try {
-                val fos = FileOutputStream(pfdN.fileDescriptor)
+                fos = FileOutputStream(pfdN.fileDescriptor)
                 fos.channel.position(offset)
                 outcome = http.download(f.urlPath(), fos, offset, shouldCancel) { total -> tick(total) }
                 runCatching { fos.flush() }
@@ -214,53 +220,57 @@ class MediaDownloader(
                         fos.channel.force(true)
                     }
                     after = 0L
+                    offset = 0L
+                    barren = 0
                     log("camera ignored the resume range — restarting ${f.name} from 0")
                 } else {
                     after = pfdN.statSize.coerceAtLeast(0L)
                 }
-                runCatching { fos.close() }
             } finally {
+                runCatching { fos?.close() }
                 runCatching { pfdN.close() }
             }
 
             if (outcome == HttpClient.Fetch.CANCELLED) {
                 if (isPaused()) {
                     log("paused ${f.name} at ${after / 1_000_000} MB (kept partial file for resume)")
-                    return Result.PAUSED
+                    return Result.PAUSED to 0L
                 }
                 synchronized(prefsLock) {
                     runCatching { resolver.delete(uri, null, null) }
                     prefs.edit().remove(key).apply()
                 }
                 log("cancelled ${f.name} at ${after / 1_000_000} MB (discarded partial file)")
-                return Result.CANCELLED
+                return Result.CANCELLED to 0L
             }
 
             if (outcome == HttpClient.Fetch.DONE || (remote > 0 && after >= remote)) {
                 if (!markComplete(uri)) {
                     log("markComplete failed: ${f.name}")
-                    return Result.FAILED
+                    return Result.FAILED to 0L
                 }
                 synchronized(prefsLock) { prefs.edit().remove(key).apply() }
-                return Result.SAVED
+                return Result.SAVED to after
             }
 
-            if (after > offset) barren = 0 else barren++
+            if (outcome != HttpClient.Fetch.RANGE_IGNORED) {
+                if (after > offset) barren = 0 else barren++
+            }
             if (shouldCancel()) {
                 if (isPaused()) {
                     log("paused ${f.name} at ${after / 1_000_000} MB (kept partial file for resume)")
-                    return Result.PAUSED
+                    return Result.PAUSED to 0L
                 }
                 synchronized(prefsLock) {
                     runCatching { resolver.delete(uri, null, null) }
                     prefs.edit().remove(key).apply()
                 }
                 log("cancelled ${f.name} at ${after / 1_000_000} MB (discarded partial file)")
-                return Result.CANCELLED
+                return Result.CANCELLED to 0L
             }
             if (barren >= MAX_BARREN || attempt >= MAX_RESUMES) {
                 log("paused ${f.name} at ${after / 1_000_000} MB (will resume on next Download)")
-                return Result.FAILED
+                return Result.FAILED to 0L
             }
             attempt++
             val backoff = RESUME_BACKOFF_MS * barren.coerceAtLeast(1)
@@ -273,14 +283,14 @@ class MediaDownloader(
                 if (shouldCancel()) {
                     if (isPaused()) {
                         log("paused ${f.name} during retry backoff at ${after / 1_000_000} MB")
-                        return Result.PAUSED
+                        return Result.PAUSED to 0L
                     }
                     synchronized(prefsLock) {
                         runCatching { resolver.delete(uri, null, null) }
                         prefs.edit().remove(key).apply()
                     }
                     log("cancelled ${f.name} during retry backoff (discarded partial file)")
-                    return Result.CANCELLED
+                    return Result.CANCELLED to 0L
                 }
                 val step = (backoff - slept).coerceAtMost(50L)
                 runCatching { Thread.sleep(step) }
@@ -297,13 +307,28 @@ class MediaDownloader(
         shouldCancel: () -> Boolean = { false },
         isPaused: () -> Boolean = { false },
         tick: (Long) -> Unit,
-    ): Result {
-        if (!trim.isValid) { log("bad trim range: ${f.name}"); return Result.FAILED }
+    ): Pair<Result, Long> {
+        if (!trim.isValid) { log("bad trim range: ${f.name}"); return Result.FAILED to 0L }
         val resolver = context.contentResolver
         val name = trimmedName(f, trim)
-        val uri = createPending(f, name) ?: run { log("insert failed: $name"); return Result.FAILED }
+        val trimKey = "dl_trim_${f.path}_${trim.startMs}_${trim.endMs}"
+        // Clean up any orphaned pending trim row from a prior crashed process.
+        synchronized(prefsLock) {
+            prefs.getString(trimKey, null)?.let { old ->
+                runCatching { resolver.delete(Uri.parse(old), null, null) }
+                prefs.edit().remove(trimKey).apply()
+            }
+        }
+        val uri = createPending(f, name) ?: run { log("insert failed: $name"); return Result.FAILED to 0L }
+        synchronized(prefsLock) { prefs.edit().putString(trimKey, uri.toString()).apply() }
+        fun cleanupPending() {
+            synchronized(prefsLock) {
+                runCatching { resolver.delete(uri, null, null) }
+                prefs.edit().remove(trimKey).apply()
+            }
+        }
         val pfd = runCatching { resolver.openFileDescriptor(uri, "rw") }.getOrNull()
-            ?: run { log("open failed: $name"); runCatching { resolver.delete(uri, null, null) }; return Result.FAILED }
+            ?: run { log("open failed: $name"); cleanupPending(); return Result.FAILED to 0L }
 
         val extractor = MediaExtractor()
         var muxer: MediaMuxer? = null
@@ -323,7 +348,7 @@ class MediaDownloader(
                 if (mime.startsWith("video/") && fmt.containsKey(MediaFormat.KEY_ROTATION))
                     muxer.setOrientationHint(fmt.getInteger(MediaFormat.KEY_ROTATION))
             }
-            if (trackMap.isEmpty()) { log("no A/V tracks: $name"); resolver.delete(uri, null, null); return Result.FAILED }
+            if (trackMap.isEmpty()) { log("no A/V tracks: $name"); cleanupPending(); return Result.FAILED to 0L }
 
             val endUs = trim.endMs * 1000
             muxer.start()
@@ -335,8 +360,8 @@ class MediaDownloader(
             while (true) {
                 if (shouldCancel()) {
                     log(if (isPaused()) "trim paused: ${f.name} (will restart on resume)" else "trim cancelled: ${f.name} (discarded partial file)")
-                    runCatching { resolver.delete(uri, null, null) }
-                    return if (isPaused()) Result.PAUSED else Result.CANCELLED
+                    cleanupPending()
+                    return (if (isPaused()) Result.PAUSED else Result.CANCELLED) to 0L
                 }
                 val tIdx = extractor.sampleTrackIndex
                 if (tIdx < 0) break
@@ -359,21 +384,23 @@ class MediaDownloader(
             }
             if (written <= 0L) {
                 log("trim produced 0 bytes for ${f.name} (${trim.startMs}-${trim.endMs}ms)")
-                runCatching { resolver.delete(uri, null, null) }
-                return Result.FAILED
+                cleanupPending()
+                return Result.FAILED to 0L
             }
             muxer.stop()
+            val finalSize = runCatching { pfd.statSize }.getOrDefault(written).takeIf { it > 0L } ?: written
             if (!markComplete(uri)) {
                 log("trim markComplete failed: $name")
-                runCatching { resolver.delete(uri, null, null) }
-                return Result.FAILED
+                cleanupPending()
+                return Result.FAILED to 0L
             }
-            log("trimmed ${f.name} → $name (${written / 1_000_000} MB of ${trim.durationMs} ms)")
-            return Result.SAVED
+            synchronized(prefsLock) { prefs.edit().remove(trimKey).apply() }
+            log("trimmed ${f.name} → $name (${finalSize / 1_048_576} MB of ${trim.durationMs} ms)")
+            return Result.SAVED to finalSize
         } catch (e: Exception) {
             log("trim FAILED ${f.name}: ${e.javaClass.simpleName} ${e.message}")
-            runCatching { resolver.delete(uri, null, null) }
-            return Result.FAILED
+            cleanupPending()
+            return Result.FAILED to 0L
         } finally {
             runCatching { muxer?.release() }
             runCatching { extractor.release() }
@@ -389,9 +416,9 @@ class MediaDownloader(
     private fun collectionFor(f: CameraFile): Triple<Uri, String, String> = when {
         f.isVideo -> Triple(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MEDIA_DIR, "video/mp4")
         f.isImage -> Triple(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MEDIA_DIR,
-            if (f.ext == "DNG") "image/x-adobe-dng" else "image/jpeg")
+            if (f.ext.uppercase() == "DNG") "image/x-adobe-dng" else "image/jpeg")
         else -> Triple(MediaStore.Downloads.EXTERNAL_CONTENT_URI, DOWNLOAD_DIR,
-            if (f.ext == "WAV") "audio/x-wav" else "application/octet-stream")
+            if (f.ext.uppercase() == "WAV") "audio/x-wav" else "application/octet-stream")
     }
 
     private fun createPending(f: CameraFile, displayName: String): Uri? {
@@ -528,8 +555,8 @@ class MediaDownloader(
         /** MIME for a saved copy, matching what the download wrote (see [collectionFor]). */
         fun mimeOf(file: CameraFile): String = when {
             file.isVideo -> "video/mp4"
-            file.isImage -> if (file.ext == "DNG") "image/x-adobe-dng" else "image/jpeg"
-            file.ext == "WAV" -> "audio/x-wav"
+            file.isImage -> if (file.ext.uppercase() == "DNG") "image/x-adobe-dng" else "image/jpeg"
+            file.ext.uppercase() == "WAV" -> "audio/x-wav"
             else -> "application/octet-stream"
         }
     }

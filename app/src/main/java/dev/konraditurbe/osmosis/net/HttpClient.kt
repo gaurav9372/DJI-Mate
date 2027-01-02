@@ -78,6 +78,47 @@ class HttpClient(
         }
     }
 
+    /**
+     * Reads up to [maxBytes] from the beginning of [path] (used for JPEG SOF header parsing).
+     * Tries a ranged GET first; if the camera rejects or fails Range=0-..., falls back to a normal
+     * GET and closes the stream immediately after [maxBytes] bytes.
+     */
+    fun getHeadBytes(path: String, maxBytes: Int = 524_288): ByteArray? {
+        fun readUpTo(useRange: Boolean): ByteArray? {
+            val c = (URL("http://$ip$path").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 10000
+                requestMethod = "GET"
+                setRequestProperty("Connection", "close")
+                if (useRange) setRequestProperty("Range", "bytes=0-${maxBytes - 1}")
+            }
+            return try {
+                val code = c.responseCode
+                if (code !in 200..299) {
+                    log("getHeadBytes($path, range=$useRange) -> HTTP $code")
+                    return null
+                }
+                val out = java.io.ByteArrayOutputStream(minOf(maxBytes, 65536))
+                val buf = ByteArray(16384)
+                c.inputStream.use { ins ->
+                    while (out.size() < maxBytes) {
+                        val want = minOf(buf.size, maxBytes - out.size())
+                        val n = ins.read(buf, 0, want)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+                out.toByteArray()
+            } catch (e: Exception) {
+                log("getHeadBytes($path, range=$useRange) failed: ${e.message}")
+                null
+            } finally {
+                c.disconnect()
+            }
+        }
+        return readUpTo(true) ?: readUpTo(false)
+    }
+
     /** Fetch a whole (small) file, e.g. a thumbnail. Null on error. */
     fun getBytes(path: String): ByteArray? {
         val c = open(path, "GET")

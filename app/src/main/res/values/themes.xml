@@ -29,5 +29,12 @@
         <item name="android:navigationBarColor">@color/osmo_bar_bg</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">@bool/osmo_light_system_bars</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">@bool/osmo_light_system_bars</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Osmosis.BottomSheetDialog</item>
+    </style>
+
+    <!-- Base BottomSheetDialog theme (API 29-30 fallback: clean dark dim). -->
+    <style name="ThemeOverlay.Osmosis.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.55</item>
     </style>
 </resources>

@@ -45,6 +45,19 @@ object DownloadBridge {
     val hasMoreQueued = AtomicBoolean(false)
     @Volatile var running: Boolean = false
 
+    /** Accumulates stats across pause → resume segments so pre-pause files/bytes are never dropped. */
+    data class PausedSegment(
+        val saved: Int = 0,
+        val failed: Int = 0,
+        val skipped: Int = 0,
+        val durationSec: Long = 0L,
+        val bytes: Long = 0L,
+        val peakBps: Long = 0L,
+        val startedAtMs: Long = 0L,
+        val files: List<TransferStatsStore.FileRecord> = emptyList(),
+    )
+    @Volatile var pausedSegment: PausedSegment? = null
+
     private val extraLock = Any()
     private val extraQueue = ArrayList<Pair<String, MediaDownloader.Job>>()
 
@@ -161,10 +174,13 @@ class DownloadService : Service() {
         lastNotifMs = 0L
         currentName = jobs.first().file.name
 
+        val prevSeg = DownloadBridge.pausedSegment
+        DownloadBridge.pausedSegment = null
         val batchId = UUID.randomUUID().toString()
         val batchCamera = DownloadBridge.cameraModel
         val batchSource = DownloadBridge.sourceLabel
         val batchDest = DownloadBridge.destPath
+        val batchStartedAtMs = prevSeg?.startedAtMs?.takeIf { it > 0L } ?: startedMs
         val fileRecords = Collections.synchronizedList(
             jobs.map { j ->
                 TransferStatsStore.FileRecord(
@@ -176,9 +192,10 @@ class DownloadService : Service() {
         )
         val fileOutcomes = ConcurrentHashMap<Int, String>()
         val actualSavedBytes = AtomicLong(0L)
-        var peakBps = 0L
+        var peakBps = prevSeg?.peakBps ?: 0L
         var lastTickElapsedMs = startedElapsedMs
         var lastTickBytes = 0L
+        var firstTickSeen = false
         var batchRecorded = false
 
         TransferStatsStore.activeBatch = TransferStatsStore.TransferBatch(
@@ -236,24 +253,30 @@ class DownloadService : Service() {
                     override fun onTick(fileDone: Long, overallDone: Long) {
                         lastOverallDone = overallDone
                         val nowElapsed = SystemClock.elapsedRealtime()
-                        val dt = (nowElapsed - lastTickElapsedMs) / 1000.0
-                        val db = overallDone - lastTickBytes
-                        if (dt >= 0.4 && db > 0L) {
-                            val instBps = (db / dt).toLong()
-                            if (instBps > peakBps) peakBps = instBps
+                        if (!firstTickSeen) {
+                            // Anchor baseline on the first tick so resumed startOffset bytes never inflate peak speed.
+                            firstTickSeen = true
                             lastTickElapsedMs = nowElapsed
                             lastTickBytes = overallDone
+                        } else {
+                            val dt = (nowElapsed - lastTickElapsedMs) / 1000.0
+                            val db = overallDone - lastTickBytes
+                            if (dt >= 0.4 && db > 0L) {
+                                val instBps = (db / dt).toLong()
+                                if (instBps > peakBps) peakBps = instBps
+                                lastTickElapsedMs = nowElapsed
+                                lastTickBytes = overallDone
+                            }
                         }
                         DownloadBridge.listener?.onTick(fileDone, overallDone)
                         val op = currentPct(overallDone)
                         val elapsed = ((nowElapsed - startedElapsedMs) / 1000.0).coerceAtLeast(0.5)
                         val speed = (overallDone / elapsed).toLong().coerceAtLeast(1L)
-                        if (speed > peakBps) peakBps = speed
                         val rem = (totalBytes - overallDone).coerceAtLeast(0L)
                         val eta = rem / speed
                         TransferStatsStore.activeBatch = TransferStatsStore.activeBatch?.copy(
-                            durationSec = elapsed.toLong(),
-                            savedCount = savedCount,
+                            durationSec = (prevSeg?.durationSec ?: 0L) + elapsed.toLong(),
+                            savedCount = (prevSeg?.saved ?: 0) + savedCount,
                             avgSpeedBps = speed,
                             maxSpeedBps = peakBps,
                         )
@@ -289,35 +312,10 @@ class DownloadService : Service() {
                         val paused = DownloadBridge.pauseRequested.get()
                         val cancelled = DownloadBridge.cancelRequested.get()
                         val moreQueued = DownloadBridge.hasMoreQueued.get() && !paused && !cancelled
-                        val durSec = ((SystemClock.elapsedRealtime() - startedElapsedMs) / 1000L).coerceAtLeast(1L)
-                        val recordedBytes = if (saved > 0) actualSavedBytes.get().coerceAtLeast(0L) else 0L
-                        val avgBps = if (recordedBytes > 0L) recordedBytes / durSec else 0L
-                        val finalPeak = if (recordedBytes > 0L) maxOf(peakBps, avgBps) else 0L
+                        val segDurSec = ((SystemClock.elapsedRealtime() - startedElapsedMs) / 1000L).coerceAtLeast(1L)
+                        val segBytes = if (saved > 0) actualSavedBytes.get().coerceAtLeast(0L) else 0L
                         val recordsSnapshot = synchronized(fileRecords) { fileRecords.toList() }
-                        val totalCount = recordsSnapshot.size.coerceAtLeast(saved + skipped + failed)
-                        val cancelledCount = if (cancelled) (totalCount - saved - skipped - failed).coerceAtLeast(0) else 0
-                        val batchStatus = when {
-                            cancelled && saved == 0 -> TransferStatsStore.BatchStatus.CANCELLED
-                            cancelled -> TransferStatsStore.BatchStatus.PARTIAL
-                            failed > 0 && saved == 0 -> TransferStatsStore.BatchStatus.FAILED
-                            failed > 0 || skipped > 0 -> TransferStatsStore.BatchStatus.PARTIAL
-                            else -> TransferStatsStore.BatchStatus.DONE
-                        }
-                        val reason = when {
-                            cancelled -> {
-                                val extras = buildList {
-                                    if (failed > 0) add("$failed failed")
-                                    if (skipped > 0) add("$skipped skipped")
-                                }.joinToString(", ")
-                                if (extras.isNotEmpty()) "Cancelled after $saved saved ($extras)."
-                                else "Cancelled by user after $saved file(s)."
-                            }
-                            failed > 0 && saved == 0 -> "Transfer failed before any file completed."
-                            failed > 0 -> "$failed file(s) failed during transfer."
-                            skipped > 0 -> "$skipped file(s) already on phone (skipped)."
-                            else -> ""
-                        }
-                        val finalFiles = recordsSnapshot.mapIndexed { idx, rec ->
+                        val segFiles = recordsSnapshot.mapIndexed { idx, rec ->
                             when (fileOutcomes[idx]) {
                                 "SAVED" -> rec
                                 "SKIPPED" -> rec.copy(status = TransferStatsStore.FileStatus.SKIPPED, note = "Already on phone")
@@ -330,28 +328,71 @@ class DownloadService : Service() {
                                 }
                             }
                         }
-                        if (!paused && !batchRecorded) {
+                        if (paused) {
+                            val completedOnly = segFiles.filterIndexed { idx, _ -> fileOutcomes[idx] in setOf("SAVED", "SKIPPED", "FAILED") }
+                            DownloadBridge.pausedSegment = DownloadBridge.PausedSegment(
+                                saved = (prevSeg?.saved ?: 0) + saved,
+                                failed = (prevSeg?.failed ?: 0) + failed,
+                                skipped = (prevSeg?.skipped ?: 0) + skipped,
+                                durationSec = (prevSeg?.durationSec ?: 0L) + segDurSec,
+                                bytes = (prevSeg?.bytes ?: 0L) + segBytes,
+                                peakBps = maxOf(prevSeg?.peakBps ?: 0L, peakBps),
+                                startedAtMs = batchStartedAtMs,
+                                files = (prevSeg?.files.orEmpty()) + completedOnly,
+                            )
+                        } else if (!batchRecorded) {
                             batchRecorded = true
+                            val totalSaved = (prevSeg?.saved ?: 0) + saved
+                            val totalFailed = (prevSeg?.failed ?: 0) + failed
+                            val totalSkipped = (prevSeg?.skipped ?: 0) + skipped
+                            val durSec = (prevSeg?.durationSec ?: 0L) + segDurSec
+                            val recordedBytes = (prevSeg?.bytes ?: 0L) + segBytes
+                            val avgBps = if (recordedBytes > 0L && durSec > 0L) recordedBytes / durSec else 0L
+                            val finalPeak = if (recordedBytes > 0L) maxOf(peakBps, avgBps) else 0L
+                            val allFiles = (prevSeg?.files.orEmpty()) + segFiles
+                            val totalCount = allFiles.size.coerceAtLeast(totalSaved + totalSkipped + totalFailed)
+                            val cancelledCount = if (cancelled) (totalCount - totalSaved - totalSkipped - totalFailed).coerceAtLeast(0) else 0
+                            val batchStatus = when {
+                                cancelled && totalSaved == 0 -> TransferStatsStore.BatchStatus.CANCELLED
+                                cancelled -> TransferStatsStore.BatchStatus.PARTIAL
+                                totalFailed > 0 && totalSaved == 0 -> TransferStatsStore.BatchStatus.FAILED
+                                totalFailed > 0 -> TransferStatsStore.BatchStatus.PARTIAL
+                                else -> TransferStatsStore.BatchStatus.DONE
+                            }
+                            val reason = when {
+                                cancelled -> {
+                                    val extras = buildList {
+                                        if (totalFailed > 0) add("$totalFailed failed")
+                                        if (totalSkipped > 0) add("$totalSkipped skipped")
+                                    }.joinToString(", ")
+                                    if (extras.isNotEmpty()) "Cancelled after $totalSaved saved ($extras)."
+                                    else "Cancelled by user after $totalSaved file(s)."
+                                }
+                                totalFailed > 0 && totalSaved == 0 -> "Transfer failed before any file completed."
+                                totalFailed > 0 -> "$totalFailed file(s) failed during transfer."
+                                totalSkipped > 0 -> "$totalSkipped file(s) already on phone (skipped)."
+                                else -> ""
+                            }
                             TransferStatsStore.recordBatch(
                                 this@DownloadService,
                                 TransferStatsStore.TransferBatch(
                                     id = batchId,
                                     cameraModel = batchCamera,
-                                    startedAtMs = startedMs,
+                                    startedAtMs = batchStartedAtMs,
                                     durationSec = durSec,
                                     status = batchStatus,
                                     totalSelected = totalCount,
-                                    savedCount = saved,
-                                    failedCount = failed,
+                                    savedCount = totalSaved,
+                                    failedCount = totalFailed,
                                     cancelledCount = cancelledCount,
-                                    skippedCount = skipped,
+                                    skippedCount = totalSkipped,
                                     totalBytes = recordedBytes,
                                     avgSpeedBps = avgBps,
                                     maxSpeedBps = finalPeak,
                                     sourceLabel = batchSource,
                                     destPath = batchDest,
                                     reason = reason,
-                                    files = finalFiles,
+                                    files = allFiles,
                                 ),
                             )
                         }
@@ -415,8 +456,10 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
-        if (!DownloadBridge.pauseRequested.get()) {
-            DownloadBridge.cancelRequested.set(true)
+        // If Android stops the service unexpectedly (not a user cancel), pause so partial files stay resumable.
+        if (workerRunning.get() && !DownloadBridge.cancelRequested.get()) {
+            DownloadBridge.pauseRequested.set(true)
+            DownloadBridge.http?.cancelActiveDownload()
         }
         DownloadBridge.clearCallbacks()
         super.onDestroy()
@@ -445,7 +488,7 @@ class DownloadService : Service() {
         if (!force && now - lastNotifMs < 400L) return
         lastNotifMs = now
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIF_ID, buildProgressNotification(title, text, pct, indeterminate))
+        runCatching { nm.notify(NOTIF_ID, buildProgressNotification(title, text, pct, indeterminate)) }
     }
 
     private fun buildProgressNotification(title: String, text: String, pct: Int, indeterminate: Boolean): Notification {

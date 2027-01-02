@@ -27,7 +27,7 @@ object DownloadSummarySheet {
         totalQueued: Int = savedCount,
         onDismissed: () -> Unit,
     ) {
-        val dlg = BottomSheetDialog(activity)
+        val dlg = BlurredBottomSheetDialog(activity)
         val dp = activity.resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
 
