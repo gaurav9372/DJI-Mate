@@ -99,11 +99,15 @@ class ApJoiner(context: Context, private val listener: Listener) {
         cb = callback
         listener.onLog("WiFi: requesting \"$ssid\" (${if (wpa3) "WPA3" else "WPA2"}, no-internet)...")
         try {
-            cm.requestNetwork(request, callback)
+            cm.requestNetwork(request, callback, REQUEST_TIMEOUT_MS)
         } catch (t: Throwable) {
             if (cb === callback) cb = null
             listener.onFailed("WiFi: requestNetwork failed (${t.javaClass.simpleName}: ${t.message})")
         }
+    }
+
+    private companion object {
+        const val REQUEST_TIMEOUT_MS = 20_000
     }
 
     /**

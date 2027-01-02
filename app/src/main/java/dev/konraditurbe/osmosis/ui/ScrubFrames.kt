@@ -111,6 +111,7 @@ class ScrubFrames(private val log: (String) -> Unit) {
     /** Stop the worker and drop the cache — call when the viewer moves to another clip or closes. */
     fun close() {
         closed = true
+        worker?.interrupt()
         worker = null
         queue.clear()
         grid.clear()

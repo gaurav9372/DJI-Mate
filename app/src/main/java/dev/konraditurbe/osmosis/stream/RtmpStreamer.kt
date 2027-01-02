@@ -71,7 +71,13 @@ class RtmpStreamer(
     private var lastBatteryLogMs = 0L
     private val reassembler = DumlReassembler()
 
+    private val startRunnable = Runnable {
+        if (!closed) pendingSettings?.let { Thread { runSequence(it) }.start() }
+    }
+
     fun start(device: BluetoothDevice, settings: StreamSettings) {
+        // Tear down any previous GATT handle and timers so repeated starts never stack.
+        disconnect()
         listener.onLog("RTMP: connecting to ${device.address}")
         val gc = GattClient(context, this, armPairing = true)
         gatt = gc
@@ -112,6 +118,7 @@ class RtmpStreamer(
         closed = true
         main.removeCallbacks(keepalive)
         main.removeCallbacks(readyGuard)
+        main.removeCallbacks(startRunnable)
         synchronized(lock) { lock.notifyAll() }
         gatt?.disconnect(); gatt?.close(); gatt = null
     }
@@ -241,9 +248,8 @@ class RtmpStreamer(
         main.removeCallbacks(readyGuard)
         listener.onLog("RTMP: GATT ready — waking the session")
         gatt.writeCommand(OsmoCommands.sessionPing(OsmoCommands.SESSION_WAKE))
-        main.postDelayed({
-            if (!closed) pendingSettings?.let { Thread { runSequence(it) }.start() }
-        }, 120)
+        main.removeCallbacks(startRunnable)
+        main.postDelayed(startRunnable, 120)
     }
 
     /** The settings handed to [start], held so onReady can kick the sequence off the binder thread. */

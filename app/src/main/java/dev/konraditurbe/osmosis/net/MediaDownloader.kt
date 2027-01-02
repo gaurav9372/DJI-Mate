@@ -135,22 +135,34 @@ class MediaDownloader(
         val resolver = context.contentResolver
         val key = "dl_" + f.path
 
-        var u = prefs.getString(key, null)?.let { runCatching { Uri.parse(it) }.getOrNull() }
-        val tracked = u
-        if (tracked != null && runCatching { resolver.openFileDescriptor(tracked, "rw")?.close() }.isFailure) u = null
-        if (u == null) {
-            if (isAlreadyDownloaded(f)) { log("skip ${f.name} (already saved)"); return Result.SKIPPED }
-            u = createPending(f, f.name) ?: run { log("insert failed: ${f.name}"); return Result.FAILED }
-            prefs.edit().putString(key, u.toString()).apply()
+        val uri: Uri = synchronized(prefsLock) {
+            var u = prefs.getString(key, null)?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            val tracked = u
+            if (tracked != null && runCatching { resolver.openFileDescriptor(tracked, "rw")?.close() }.isFailure) u = null
+            if (u == null) {
+                if (isAlreadyDownloaded(f)) { log("skip ${f.name} (already saved)"); return Result.SKIPPED }
+                u = createPending(f, f.name) ?: run { log("insert failed: ${f.name}"); return Result.FAILED }
+                prefs.edit().putString(key, u.toString()).apply()
+            }
+            u
         }
-        val uri: Uri = u
 
-        val pfd = runCatching { resolver.openFileDescriptor(uri, "rw") }.getOrNull()
-            ?: run { log("open failed: ${f.name}"); prefs.edit().remove(key).apply(); return Result.FAILED }
-        val startOffset = pfd.statSize.coerceAtLeast(0L)
+        val initialPfd = runCatching { resolver.openFileDescriptor(uri, "rw") }.getOrNull()
+            ?: run {
+                log("open failed: ${f.name}")
+                synchronized(prefsLock) { prefs.edit().remove(key).apply() }
+                return Result.FAILED
+            }
+        val startOffset = initialPfd.statSize.coerceAtLeast(0L)
 
         if (remote > 0 && startOffset >= remote) {
-            pfd.close(); markComplete(uri); prefs.edit().remove(key).apply(); return Result.SAVED
+            runCatching { initialPfd.close() }
+            if (!markComplete(uri)) {
+                log("markComplete failed: ${f.name}")
+                return Result.FAILED
+            }
+            synchronized(prefsLock) { prefs.edit().remove(key).apply() }
+            return Result.SAVED
         }
         if (startOffset > 0) log("resuming ${f.name} at ${startOffset / 1_000_000} MB")
 
@@ -181,42 +193,53 @@ class MediaDownloader(
         var attempt = 0
         var barren = 0                    // consecutive attempts that moved no bytes at all
         while (true) {
-            val pfdN = if (attempt == 0) pfd else runCatching { resolver.openFileDescriptor(uri, "rw") }.getOrNull()
+            val pfdN = if (attempt == 0) initialPfd else runCatching { resolver.openFileDescriptor(uri, "rw") }.getOrNull()
                 ?: run { log("reopen failed: ${f.name}"); return Result.FAILED }
             if (attempt > 0) offset = pfdN.statSize.coerceAtLeast(0L)
 
-            val fos = FileOutputStream(pfdN.fileDescriptor)
-            fos.channel.position(offset)
-            val outcome = http.download(f.urlPath(), fos, offset, shouldCancel) { total -> tick(total) }
-            runCatching { fos.flush(); fos.close() }
-            var after = pfdN.statSize.coerceAtLeast(0L)
+            val outcome: HttpClient.Fetch
+            var after: Long
+            try {
+                val fos = FileOutputStream(pfdN.fileDescriptor)
+                fos.channel.position(offset)
+                outcome = http.download(f.urlPath(), fos, offset, shouldCancel) { total -> tick(total) }
+                runCatching { fos.flush() }
+                if (outcome == HttpClient.Fetch.RANGE_IGNORED) {
+                    // Truncate directly via the existing channel so we don't close the shared fd prematurely.
+                    runCatching {
+                        fos.channel.truncate(0L)
+                        fos.channel.force(true)
+                    }
+                    after = 0L
+                    log("camera ignored the resume range — restarting ${f.name} from 0")
+                } else {
+                    after = pfdN.statSize.coerceAtLeast(0L)
+                }
+                runCatching { fos.close() }
+            } finally {
+                runCatching { pfdN.close() }
+            }
 
             if (outcome == HttpClient.Fetch.CANCELLED) {
-                pfdN.close()
                 if (isPaused()) {
                     log("paused ${f.name} at ${after / 1_000_000} MB (kept partial file for resume)")
                     return Result.PAUSED
                 }
-                runCatching { resolver.delete(uri, null, null) }
-                prefs.edit().remove(key).apply()
+                synchronized(prefsLock) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    prefs.edit().remove(key).apply()
+                }
                 log("cancelled ${f.name} at ${after / 1_000_000} MB (discarded partial file)")
                 return Result.CANCELLED
             }
 
-            if (outcome == HttpClient.Fetch.RANGE_IGNORED) {
-                // The body we'd have appended starts at byte 0. Truncate and start the file over rather
-                // than write a corrupt one; the next pass runs with offset 0.
-                runCatching { FileOutputStream(pfdN.fileDescriptor).channel.use { it.truncate(0L) } }
-                after = 0L
-                log("camera ignored the resume range — restarting ${f.name} from 0")
-            }
-            pfdN.close()
-
-            if (outcome == HttpClient.Fetch.DONE) {
-                markComplete(uri); prefs.edit().remove(key).apply(); return Result.SAVED
-            }
-            if (remote > 0 && after >= remote) {
-                markComplete(uri); prefs.edit().remove(key).apply(); return Result.SAVED
+            if (outcome == HttpClient.Fetch.DONE || (remote > 0 && after >= remote)) {
+                if (!markComplete(uri)) {
+                    log("markComplete failed: ${f.name}")
+                    return Result.FAILED
+                }
+                synchronized(prefsLock) { prefs.edit().remove(key).apply() }
+                return Result.SAVED
             }
 
             if (after > offset) barren = 0 else barren++
@@ -225,8 +248,10 @@ class MediaDownloader(
                     log("paused ${f.name} at ${after / 1_000_000} MB (kept partial file for resume)")
                     return Result.PAUSED
                 }
-                runCatching { resolver.delete(uri, null, null) }
-                prefs.edit().remove(key).apply()
+                synchronized(prefsLock) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    prefs.edit().remove(key).apply()
+                }
                 log("cancelled ${f.name} at ${after / 1_000_000} MB (discarded partial file)")
                 return Result.CANCELLED
             }
@@ -329,8 +354,17 @@ class MediaDownloader(
                 tick(written)
                 extractor.advance()
             }
+            if (written <= 0L) {
+                log("trim produced 0 bytes for ${f.name} (${trim.startMs}-${trim.endMs}ms)")
+                runCatching { resolver.delete(uri, null, null) }
+                return Result.FAILED
+            }
             muxer.stop()
-            markComplete(uri)
+            if (!markComplete(uri)) {
+                log("trim markComplete failed: $name")
+                runCatching { resolver.delete(uri, null, null) }
+                return Result.FAILED
+            }
             log("trimmed ${f.name} → $name (${written / 1_000_000} MB of ${trim.durationMs} ms)")
             return Result.SAVED
         } catch (e: Exception) {
@@ -368,11 +402,12 @@ class MediaDownloader(
         return context.contentResolver.insert(collection, values)
     }
 
-    private fun markComplete(uri: Uri) {
-        context.contentResolver.update(
+    private fun markComplete(uri: Uri): Boolean = runCatching {
+        val rows = context.contentResolver.update(
             uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null
         )
-    }
+        rows > 0
+    }.getOrDefault(false)
 
     companion object {
         const val MEDIA_DIR = "DCIM/TesserSync"

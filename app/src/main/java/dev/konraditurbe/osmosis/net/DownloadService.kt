@@ -79,6 +79,7 @@ class DownloadService : Service() {
     private var startedMs = 0L
     private var lastNotifMs = 0L
     private val workerRunning = AtomicBoolean(false)
+    private val sessionSeq = java.util.concurrent.atomic.AtomicInteger(0)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -87,20 +88,40 @@ class DownloadService : Service() {
         ensureChannel()
     }
 
+    private fun ensureForeground(notif: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             DownloadBridge.cancelRequested.set(true)
             DownloadBridge.pauseRequested.set(false)
             DownloadBridge.hasMoreQueued.set(false)
             DownloadBridge.http?.cancelActiveDownload()
-            updateNotification("Cancelling download…", "", currentPct(lastOverallDone), indeterminate = true, force = true)
+            if (!workerRunning.get()) {
+                ensureForeground(buildProgressNotification("Cancelling download…", "", 0, indeterminate = true))
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            } else {
+                updateNotification("Cancelling download…", "", currentPct(lastOverallDone), indeterminate = true, force = true)
+            }
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_PAUSE) {
             DownloadBridge.pauseRequested.set(true)
             DownloadBridge.hasMoreQueued.set(false)
             DownloadBridge.http?.cancelActiveDownload()
-            updateNotification("Download paused", "", currentPct(lastOverallDone), indeterminate = false, force = true)
+            if (!workerRunning.get()) {
+                ensureForeground(buildProgressNotification("Download paused", "", currentPct(lastOverallDone), indeterminate = false))
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            } else {
+                updateNotification("Download paused", "", currentPct(lastOverallDone), indeterminate = false, force = true)
+            }
             return START_NOT_STICKY
         }
         if (!workerRunning.compareAndSet(false, true)) {
@@ -110,11 +131,14 @@ class DownloadService : Service() {
         val http = DownloadBridge.http
         val jobs = DownloadBridge.jobs
         if (http == null || jobs.isEmpty()) {
+            ensureForeground(buildProgressNotification("Preparing downloads…", "", 0, indeterminate = true))
             workerRunning.set(false)
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
+        val mySession = sessionSeq.incrementAndGet()
         DownloadBridge.cancelRequested.set(false)
         DownloadBridge.pauseRequested.set(false)
         DownloadBridge.running = true
@@ -126,12 +150,7 @@ class DownloadService : Service() {
         lastNotifMs = 0L
         currentName = jobs.first().file.name
 
-        val notif = buildProgressNotification("Preparing $totalFiles file(s)…", "", 0, indeterminate = true)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIF_ID, notif)
-        }
+        ensureForeground(buildProgressNotification("Preparing $totalFiles file(s)…", "", 0, indeterminate = true))
 
         Thread {
             try {
@@ -208,11 +227,13 @@ class DownloadService : Service() {
                 )
             } finally {
                 val finishCb = DownloadBridge.onFinished
-                DownloadBridge.running = false
-                DownloadBridge.jobs = emptyList()
-                DownloadBridge.http = null
-                DownloadBridge.clearExtraJobs()
-                DownloadBridge.clearCallbacks()
+                if (sessionSeq.get() == mySession) {
+                    DownloadBridge.running = false
+                    DownloadBridge.jobs = emptyList()
+                    DownloadBridge.http = null
+                    DownloadBridge.clearExtraJobs()
+                    DownloadBridge.clearCallbacks()
+                }
                 workerRunning.set(false)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
@@ -226,6 +247,7 @@ class DownloadService : Service() {
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         DownloadBridge.cancelRequested.set(true)
+        DownloadBridge.http?.cancelActiveDownload()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
     }

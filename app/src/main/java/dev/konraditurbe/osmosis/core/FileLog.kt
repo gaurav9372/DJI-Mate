@@ -31,7 +31,7 @@ object FileLog {
     private var writer: Writer? = null
     private var file: File? = null
 
-    fun logsDir(ctx: Context): File = File(ctx.getExternalFilesDir(null), "logs").apply { mkdirs() }
+    fun logsDir(ctx: Context): File = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "logs").apply { mkdirs() }
 
     /** True while a log file is open. */
     fun isOn(): Boolean = synchronized(lock) { writer != null }

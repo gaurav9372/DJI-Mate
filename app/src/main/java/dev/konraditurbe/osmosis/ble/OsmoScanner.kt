@@ -41,7 +41,7 @@ class OsmoScanner(
             listener.onLog("Scan: no LE scanner (is Bluetooth on?)")
             return
         }
-        if (scanning) stop()
+        if (scanning) stop() else runCatching { scanner.stopScan(cb) }
         this.continuous = continuous
         this.lowLatency = lowLatency
         results = CameraScanResults()

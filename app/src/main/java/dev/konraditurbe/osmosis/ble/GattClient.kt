@@ -39,6 +39,7 @@ class GattClient(
 
     private var gatt: BluetoothGatt? = null
     @Volatile private var closed = false
+    private val cccdLock = Any()
     private val cccdQueue = ArrayDeque<BluetoothGattCharacteristic>()
 
     @Volatile
@@ -51,7 +52,7 @@ class GattClient(
             runCatching { old.disconnect() }
             runCatching { old.close() }
         }
-        cccdQueue.clear()
+        synchronized(cccdLock) { cccdQueue.clear() }
         closed = false
         listener.onLog("GATT: connecting to ${device.address} ...")
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
@@ -63,7 +64,7 @@ class GattClient(
 
     fun close() {
         closed = true
-        cccdQueue.clear()
+        synchronized(cccdLock) { cccdQueue.clear() }
         try {
             gatt?.close()
         } catch (_: Exception) {
@@ -138,11 +139,13 @@ class GattClient(
                 return
             }
             listener.onLog("GATT: fff0 chars: " + svc.characteristics.joinToString { short(it.uuid) })
-            cccdQueue.clear()
-            for (u in listOf(BleConstants.CHAR_FFF4, BleConstants.CHAR_FFF5)) {
-                svc.getCharacteristic(u)?.let {
-                    g.setCharacteristicNotification(it, true)
-                    cccdQueue.add(it)
+            synchronized(cccdLock) {
+                cccdQueue.clear()
+                for (u in listOf(BleConstants.CHAR_FFF4, BleConstants.CHAR_FFF5)) {
+                    svc.getCharacteristic(u)?.let {
+                        g.setCharacteristicNotification(it, true)
+                        cccdQueue.add(it)
+                    }
                 }
             }
             writeNextCccd(g)
@@ -150,7 +153,7 @@ class GattClient(
 
         @Suppress("DEPRECATION")
         private fun writeNextCccd(g: BluetoothGatt) {
-            val ch = cccdQueue.poll() ?: run {
+            val ch = synchronized(cccdLock) { cccdQueue.poll() } ?: run {
                 if (armPairing) writeArmPairing(g) else listener.onReady(this@GattClient)
                 return
             }

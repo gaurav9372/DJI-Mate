@@ -145,7 +145,9 @@ class GpsService : Service(), RsdkController.Listener {
         startForegroundCompat(buildNotification())
         if (started) {
             if (mac == currentMac) { log("GPS: already syncing $cameraName — ignoring duplicate start"); return START_NOT_STICKY }
-            // A different camera: tear the current session down before bringing up the new one.
+            // A different camera: tear the current session & location listeners down first.
+            runCatching { locationManager?.removeUpdates(locListener) }
+            runCatching { locationManager?.unregisterGnssStatusCallback(gnssCallback) }
             rsdk.disconnect(); main.removeCallbacks(pushTick)
         }
         started = true; currentMac = mac
@@ -171,7 +173,12 @@ class GpsService : Service(), RsdkController.Listener {
             latest = wanted.firstNotNullOfOrNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
         }
 
-        val device = (getSystemService(BluetoothManager::class.java))?.adapter?.getRemoteDevice(mac)
+        val device = runCatching {
+            (getSystemService(BluetoothManager::class.java))?.adapter?.getRemoteDevice(mac)
+        }.getOrElse {
+            log("GPS: invalid device address '$mac': ${it.message}")
+            null
+        }
         if (device == null) { stop(); return START_NOT_STICKY }
         rsdk.connect(device)
         main.removeCallbacks(pushTick) // exactly one push loop, always
@@ -323,7 +330,8 @@ class GpsService : Service(), RsdkController.Listener {
 
         /** Stop the running GPS-sync service (the satellite button's job when a link is bound). */
         fun stop(ctx: Context) {
-            ctx.startService(Intent(ctx, GpsService::class.java).setAction(ACTION_STOP))
+            runCatching { ctx.startService(Intent(ctx, GpsService::class.java).setAction(ACTION_STOP)) }
+                .onFailure { runCatching { ctx.stopService(Intent(ctx, GpsService::class.java)) } }
         }
     }
 }

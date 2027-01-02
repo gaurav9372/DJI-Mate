@@ -92,10 +92,19 @@ class FrameCapture(
             if (decoders.isEmpty()) { log("capture: no decoder for $mime"); return null }
             for (info in decoders) {
                 val started = System.currentTimeMillis()
-                extractor.seekTo(targetUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                val img = runCatching { decodeWith(info, fmt, extractor, targetUs, halfFrameUs) }
-                    .onFailure { log("capture: ${info.name} threw ${it.javaClass.simpleName} ${it.message}") }
-                    .getOrNull()
+                // Clone a clean extractor + format copy per decoder so a failed decoder cannot corrupt the next attempt.
+                val attemptExtractor = MediaExtractor()
+                val attemptFormat = MediaFormat(fmt)
+                val img = try {
+                    attemptExtractor.setDataSource(url)
+                    attemptExtractor.selectTrack(track)
+                    attemptExtractor.seekTo(targetUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                    runCatching { decodeWith(info, attemptFormat, attemptExtractor, targetUs, halfFrameUs) }
+                        .onFailure { log("capture: ${info.name} threw ${it.javaClass.simpleName} ${it.message}") }
+                        .getOrNull()
+                } finally {
+                    runCatching { attemptExtractor.release() }
+                }
                 if (img != null) {
                     log("capture: ${info.name} decoded frame @${img.ptsUs / 1000} ms" +
                         " (${img.width}x${img.height}) in ${System.currentTimeMillis() - started} ms")
@@ -192,8 +201,8 @@ class FrameCapture(
      */
     private fun toNv21(img: Image, ptsUs: Long): Frame {
         val crop = img.cropRect ?: Rect(0, 0, img.width, img.height)
-        val w = crop.width()
-        val h = crop.height()
+        val w = crop.width() and 1.inv() // NV21 requires even width/height
+        val h = crop.height() and 1.inv()
         val out = ByteArray(w * h * 3 / 2)
         val planes = img.planes
         val p010 = img.format == ImageFormat.YCBCR_P010
@@ -204,25 +213,42 @@ class FrameCapture(
         run {
             val p = planes[0]; val b = p.buffer; val rs = p.rowStride; val ps = p.pixelStride
             val row = ByteArray(rs)
+            val cap = b.limit()
             for (y in 0 until h) {
-                b.position((crop.top + y) * rs + crop.left * ps)
-                if (ps == 1) { b.get(out, pos, w); pos += w }
-                else { b.get(row, 0, minOf(row.size, b.remaining())); for (x in 0 until w) out[pos++] = row[x * ps + hi] }
+                val off = (crop.top + y) * rs + crop.left * ps
+                if (off < 0 || off >= cap) break
+                b.position(off)
+                if (ps == 1) {
+                    val take = minOf(w, b.remaining())
+                    b.get(out, pos, take)
+                    pos += w
+                } else {
+                    val take = minOf(row.size, b.remaining())
+                    b.get(row, 0, take)
+                    for (x in 0 until w) {
+                        val idx = x * ps + hi
+                        out[pos++] = if (idx < take) row[idx] else 0
+                    }
+                }
             }
         }
         // VU interleaved (NV21 = V first)
         val cw = w / 2; val ch = h / 2
         val u = planes[1]; val v = planes[2]
         val ub = u.buffer; val vb = v.buffer
+        val uCap = ub.limit(); val vCap = vb.limit()
         val uRow = ByteArray(u.rowStride); val vRow = ByteArray(v.rowStride)
         for (y in 0 until ch) {
             val uOff = (crop.top / 2 + y) * u.rowStride + (crop.left / 2) * u.pixelStride
             val vOff = (crop.top / 2 + y) * v.rowStride + (crop.left / 2) * v.pixelStride
-            ub.position(uOff); ub.get(uRow, 0, minOf(uRow.size, ub.remaining()))
-            vb.position(vOff); vb.get(vRow, 0, minOf(vRow.size, vb.remaining()))
+            if (uOff < 0 || vOff < 0 || uOff >= uCap || vOff >= vCap) break
+            ub.position(uOff); val uTake = minOf(uRow.size, ub.remaining()); ub.get(uRow, 0, uTake)
+            vb.position(vOff); val vTake = minOf(vRow.size, vb.remaining()); vb.get(vRow, 0, vTake)
             for (x in 0 until cw) {
-                out[pos++] = vRow[x * v.pixelStride + hi]
-                out[pos++] = uRow[x * u.pixelStride + hi]
+                val vIdx = x * v.pixelStride + hi
+                val uIdx = x * u.pixelStride + hi
+                out[pos++] = if (vIdx < vTake) vRow[vIdx] else 128.toByte()
+                out[pos++] = if (uIdx < uTake) uRow[uIdx] else 128.toByte()
             }
         }
         return Frame(out, w, h, ptsUs)
