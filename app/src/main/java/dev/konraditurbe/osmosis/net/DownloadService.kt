@@ -216,6 +216,13 @@ class DownloadService : Service() {
 
                     override fun onFileStart(index: Int, name: String, fileBytes: Long) {
                         currentName = name
+                        if (fileBytes > 0L) {
+                            synchronized(fileRecords) {
+                                if (index in fileRecords.indices && fileRecords[index].sizeBytes <= 0L) {
+                                    fileRecords[index] = fileRecords[index].copy(sizeBytes = fileBytes)
+                                }
+                            }
+                        }
                         DownloadBridge.listener?.onFileStart(index, name, fileBytes)
                         updateNotification(
                             "Downloading ${(savedCount + 1).coerceAtMost(totalFiles)} / $totalFiles",
@@ -494,9 +501,9 @@ class DownloadService : Service() {
     }
 
     private fun fmtBytes(b: Long): String = when {
-        b >= 1_000_000_000 -> "%.1f GB".format(b / 1e9)
-        b >= 1_000_000 -> "%.0f MB".format(b / 1e6)
-        b >= 1_000 -> "%.0f KB".format(b / 1e3)
+        b >= 1_073_741_824L -> "%.2f GB".format(b / 1_073_741_824.0)
+        b >= 1_048_576L -> "%.0f MB".format(b / 1_048_576.0)
+        b >= 1_024L -> "%.0f KB".format(b / 1_024.0)
         else -> "$b B"
     }
 

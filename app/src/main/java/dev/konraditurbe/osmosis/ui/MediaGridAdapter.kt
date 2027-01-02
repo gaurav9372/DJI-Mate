@@ -612,9 +612,9 @@ class MediaGridAdapter(
 
     private fun formatSize(bytes: Long): String = when {
         bytes <= 0L -> "—"
-        bytes >= 1_000_000_000L -> "%.1f GB".format(bytes / 1e9)
-        bytes >= 1_000_000L -> "%.0f MB".format(bytes / 1e6)
-        else -> "%.0f KB".format(bytes / 1e3)
+        bytes >= 1_073_741_824L -> "%.2f GB".format(bytes / 1_073_741_824.0)
+        bytes >= 1_048_576L -> "%.0f MB".format(bytes / 1_048_576.0)
+        else -> "%.0f KB".format(bytes / 1_024.0)
     }
 
     // ---- multi-select ------------------------------------------------------
@@ -747,6 +747,22 @@ class MediaGridAdapter(
     fun selectedCount() = selected.size
     fun totalFiles() = all.size
     fun allFilesSnapshot(): List<CameraFile> = all.toList()
+
+    /** Backfills a real HTTP Content-Length size for records the DUML manifest left at 0 (e.g. >4 GiB 4K videos). */
+    fun updateFileSize(path: String, sizeBytes: Long) {
+        if (sizeBytes <= 0L) return
+        val idx = all.indexOfFirst { it.path == path }
+        if (idx < 0 || all[idx].sizeBytes == sizeBytes) return
+        all[idx] = all[idx].copy(sizeBytes = sizeBytes)
+        val rowIdx = rowIndexOfPath(path)
+        if (rowIdx >= 0) {
+            val row = rows.getOrNull(rowIdx) as? Row.Item
+            if (row != null) {
+                rows = rows.toMutableList().also { it[rowIdx] = row.copy(file = all[idx]) }
+                notifyItemChanged(rowIdx)
+            }
+        }
+    }
 
     fun clearQueue() {
         val keys = selected.keys.toList()

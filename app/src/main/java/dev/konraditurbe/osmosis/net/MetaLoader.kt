@@ -47,8 +47,8 @@ class MetaLoader(private val http: HttpClient) {
     }
 
     private fun fmtSize(b: Long): String = when {
-        b >= 1_000_000_000 -> "%.1fGB".format(b / 1e9)
-        b >= 1_000_000 -> "%.0fMB".format(b / 1e6)
-        else -> "%dKB".format(b / 1000)
+        b >= 1_073_741_824L -> "%.2fGB".format(b / 1_073_741_824.0)
+        b >= 1_048_576L -> "%.0fMB".format(b / 1_048_576.0)
+        else -> "%dKB".format(b / 1_024L)
     }
 }

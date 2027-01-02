@@ -293,7 +293,7 @@ object TransferStatsStore {
     }
 
     fun fmtBytes(b: Long): String = when {
-        b >= 1_073_741_824L -> "%.1f GB".format(Locale.US, b / 1_073_741_824.0)
+        b >= 1_073_741_824L -> "%.2f GB".format(Locale.US, b / 1_073_741_824.0)
         b >= 1_048_576L -> "%.0f MB".format(Locale.US, b / 1_048_576.0)
         b >= 1_024L -> "%.0f KB".format(Locale.US, b / 1_024.0)
         else -> "$b B"

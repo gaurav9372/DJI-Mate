@@ -39,6 +39,7 @@ import dev.konraditurbe.osmosis.ble.GattClient
 import dev.konraditurbe.osmosis.ble.OsmoScanner
 import dev.konraditurbe.osmosis.camera.PathAddressing
 import dev.konraditurbe.osmosis.core.CameraFile
+import dev.konraditurbe.osmosis.core.urlPath
 import dev.konraditurbe.osmosis.core.CameraStatus
 import dev.konraditurbe.osmosis.core.FileLog
 import dev.konraditurbe.osmosis.core.SavedCameras
@@ -2448,7 +2449,37 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         updateQueueAndSelectionUi()
         loadingMore = false
         installPullToLoadMore()
+        backfillMissingSizes(files)
         logLine("Grid ready: ${files.size} files.")
+    }
+
+    /** Backfills real 64-bit HTTP Content-Length sizes for files whose DUML manifest size is 0 (e.g. >4 GiB clips). */
+    private fun backfillMissingSizes(files: List<CameraFile>) {
+        val missing = files.filter { it.sizeBytes <= 0L && !it.isBurst }
+        if (missing.isEmpty()) return
+        Thread {
+            var updatedAny = false
+            for (f in missing) {
+                if (isFinishing || isDestroyed) break
+                val len = runCatching { http.head(f.urlPath()) }.getOrDefault(-1L)
+                if (len > 0L) {
+                    updatedAny = true
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            adapter?.updateFileSize(f.path, len)
+                            if (activeTab == HomeTab.INFO) renderBatteryAndInfo()
+                        }
+                    }
+                }
+            }
+            if (updatedAny) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && activeTab == HomeTab.INFO) {
+                        renderBatteryAndInfo()
+                    }
+                }
+            }
+        }.start()
     }
 
     /** Saved column count (default 3 portrait / 6 landscape), clamped to pinch range. */
@@ -3486,7 +3517,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         val hasInt = s.internalTotalMb > 0
         val hasDual = sdInserted && hasInt
         val files = adapter?.allFilesSnapshot().orEmpty()
-        fun storeStats(filter: (CameraFile) -> Boolean): Array<String> {
+        fun storeStats(usedMbForStore: Int, filter: (CameraFile) -> Boolean): Array<String> {
             val sub = files.filter(filter)
             val vids = sub.filter { it.isVideo }
             val photos = sub.filter { !it.isVideo }
@@ -3494,22 +3525,17 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             val synced = sub.count { adapter?.isDownloaded(it.path) == true }
             val syncPct = if (sub.isNotEmpty()) (synced * 100) / sub.size else 0
             val fmt = dev.konraditurbe.osmosis.core.TransferStatsStore::fmtBytes
+            val mediaBytes = vids.sumOf { it.sizeBytes } + photos.sumOf { it.sizeBytes }
+            val usedBytes = usedMbForStore.toLong() * 1_048_576L
+            val otherBytes = (usedBytes - mediaBytes).coerceAtLeast(0L)
+            val otherText = if (usedMbForStore > 0 && otherBytes >= 1_048_576L) "~${fmt(otherBytes)}" else ""
             return arrayOf(
                 "${vids.size} · ${fmt(vids.sumOf { it.sizeBytes })}",
                 "${photos.size} · ${fmt(photos.sumOf { it.sizeBytes })}",
                 "${favs.size} · ${fmt(favs.sumOf { it.sizeBytes })}",
                 "$synced / ${sub.size} ($syncPct%)",
+                otherText,
             )
-        }
-        val sdStats = storeStats { if (hasDual) (it.storage == 0 && it.storageKnown) else true }
-        val intStats = storeStats { if (hasDual) (it.storage != 0 && it.storageKnown) else true }
-        val combStats = storeStats { true }
-
-        fun bindGrid(root: View, vals: Array<String>) {
-            root.findViewById<TextView>(R.id.kvVideos).text = vals[0]
-            root.findViewById<TextView>(R.id.kvPhotos).text = vals[1]
-            root.findViewById<TextView>(R.id.kvFavs).text = vals[2]
-            root.findViewById<TextView>(R.id.kvSynced).text = vals[3]
         }
 
         val intTotalMb = if (hasInt) s.internalTotalMb else if (sdInserted) 0 else s.storageTotalMb.coerceAtLeast(0)
@@ -3518,6 +3544,18 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         val sdTotalMb = if (sdInserted) s.sdTotalMb else 0
         val sdFreeMb = if (sdInserted) s.sdFreeMb.coerceAtLeast(0) else 0
         val sdUsedMb = (sdTotalMb - sdFreeMb).coerceAtLeast(0)
+
+        val sdStats = storeStats(sdUsedMb) { if (hasDual) (it.storage == 0 && it.storageKnown) else true }
+        val intStats = storeStats(intUsedMb) { if (hasDual) (it.storage != 0 && it.storageKnown) else true }
+        val combStats = storeStats(intUsedMb + sdUsedMb) { true }
+
+        fun bindGrid(root: View, vals: Array<String>) {
+            root.findViewById<TextView>(R.id.kvVideos).text = vals[0]
+            root.findViewById<TextView>(R.id.kvPhotos).text = vals[1]
+            root.findViewById<TextView>(R.id.kvFavs).text = vals[2]
+            root.findViewById<TextView>(R.id.kvSynced).text = vals[3]
+            root.findViewById<TextView>(R.id.kvOther).text = vals[4].ifBlank { "—" }
+        }
 
         val totalMb = if (hasDual) (intTotalMb + sdTotalMb) else if (sdInserted) sdTotalMb else intTotalMb
         val freeMb = if (hasDual) (intFreeMb + sdFreeMb) else if (sdInserted) sdFreeMb else intFreeMb
@@ -3542,8 +3580,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         infoStoragePct.setTextColor(if (totalMb > 0 && storPct >= 78) storColor else ContextCompat.getColor(this, R.color.osmo_ink))
         infoStorageBar.progress = storPct
         infoStorageBar.setIndicatorColor(storColor)
-        infoStorageFree.text = if (totalMb > 0) "%.1f GB Free".format(java.util.Locale.US, freeMb / 1024f) else ""
-        infoStorageUsed.text = if (totalMb > 0) "%.1f GB of %.1f GB used".format(java.util.Locale.US, usedMb / 1024f, totalMb / 1024f) else ""
+        infoStorageFree.text = if (totalMb > 0) "%.2f GB Free".format(java.util.Locale.US, freeMb / 1024f) else ""
+        infoStorageUsed.text = if (totalMb > 0) "%.2f GB of %.2f GB used".format(java.util.Locale.US, usedMb / 1024f, totalMb / 1024f) else ""
 
         bindGrid(infoStorageGrid, if (hasDual) combStats else if (sdInserted) sdStats else intStats)
         infoSdMissingCard.visibility = if (!hasDual && !sdInserted) View.VISIBLE else View.GONE
@@ -3558,6 +3596,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                     .putExtra(StorageDetailsActivity.EXTRA_INT_PHOTOS, intStats[1])
                     .putExtra(StorageDetailsActivity.EXTRA_INT_FAVS, intStats[2])
                     .putExtra(StorageDetailsActivity.EXTRA_INT_SYNCED, intStats[3])
+                    .putExtra(StorageDetailsActivity.EXTRA_INT_OTHER, intStats[4])
                     .putExtra(StorageDetailsActivity.EXTRA_SD_TOTAL_MB, sdTotalMb.toLong())
                     .putExtra(StorageDetailsActivity.EXTRA_SD_USED_MB, sdUsedMb.toLong())
                     .putExtra(StorageDetailsActivity.EXTRA_SD_FREE_MB, sdFreeMb.toLong())
@@ -3565,10 +3604,12 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                     .putExtra(StorageDetailsActivity.EXTRA_SD_PHOTOS, sdStats[1])
                     .putExtra(StorageDetailsActivity.EXTRA_SD_FAVS, sdStats[2])
                     .putExtra(StorageDetailsActivity.EXTRA_SD_SYNCED, sdStats[3])
+                    .putExtra(StorageDetailsActivity.EXTRA_SD_OTHER, sdStats[4])
                     .putExtra(StorageDetailsActivity.EXTRA_COMB_VIDEOS, combStats[0])
                     .putExtra(StorageDetailsActivity.EXTRA_COMB_PHOTOS, combStats[1])
                     .putExtra(StorageDetailsActivity.EXTRA_COMB_FAVS, combStats[2])
-                    .putExtra(StorageDetailsActivity.EXTRA_COMB_SYNCED, combStats[3]),
+                    .putExtra(StorageDetailsActivity.EXTRA_COMB_SYNCED, combStats[3])
+                    .putExtra(StorageDetailsActivity.EXTRA_COMB_OTHER, combStats[4]),
             )
         }
 
@@ -3715,6 +3756,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         val usedMb = (fullMb - freeMb).coerceAtLeast(0L)
         val gb = 1_073_741_824L
         val mb = 1_048_576L
+        val usedBytes = usedMb * mb
+        val fullBytes = fullMb * mb
 
         val wrap = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -3727,7 +3770,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
-        if (usedMb > 0L) {
+        if (usedBytes > 0L) {
             wrap.addView(android.widget.LinearLayout(this).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 setBackgroundResource(R.drawable.bg_reason_amber)
@@ -3742,14 +3785,14 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply { topMargin = TransferUiHelpers.dp(this@MainActivity, 10) }
                 addView(TextView(this@MainActivity).apply {
-                    text = "Current data (%.1f GB)".format(java.util.Locale.US, usedMb / 1024.0)
+                    text = "Current data (%.2f GB)".format(java.util.Locale.US, usedMb / 1024.0)
                     setTextColor(0xFFFDE68A.toInt())
                     setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f)
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                     layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 addView(TextView(this@MainActivity).apply {
-                    text = store.fmtEstimate(usedMb * mb, ov.avgSpeedBps)
+                    text = store.fmtEstimate(usedBytes, ov.avgSpeedBps)
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.osmo_accent))
                     setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f)
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -3774,8 +3817,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             "1.5 TB" to 1536L * gb,
             "2 TB" to 2048L * gb,
         )
-        if (fullMb > 0L) {
-            presets.add("Full camera (%.1f GB)".format(java.util.Locale.US, fullMb / 1024.0) to fullMb * mb)
+        if (fullBytes > 0L) {
+            presets.add("Full camera (%.2f GB)".format(java.util.Locale.US, fullMb / 1024.0) to fullBytes)
         }
         presets.forEachIndexed { idx, (label, bytes) ->
             if (idx > 0) rows.addView(TransferUiHelpers.buildDivider(this))

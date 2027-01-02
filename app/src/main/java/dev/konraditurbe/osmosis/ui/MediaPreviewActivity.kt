@@ -514,9 +514,9 @@ class MediaPreviewActivity : AppCompatActivity() {
     }
 
     private fun humanSize(b: Long): String = when {
-        b >= 1_000_000_000 -> "%.1f GB".format(b / 1e9)
-        b >= 1_000_000 -> "%.0f MB".format(b / 1e6)
-        else -> "%d KB".format(b / 1000)
+        b >= 1_073_741_824L -> "%.2f GB".format(b / 1_073_741_824.0)
+        b >= 1_048_576L -> "%.0f MB".format(b / 1_048_576.0)
+        else -> "%d KB".format(b / 1_024L)
     }
 
     /** Build the 1×n burst/interval frame strip: a thumbnail per frame, tap to view it, accent border on
@@ -717,7 +717,41 @@ class MediaPreviewActivity : AppCompatActivity() {
         }
         val resFps = listOfNotNull(resTag, f.resLabel).joinToString(" · ").ifBlank { "—" }
         row("Resolution", resFps)
-        row("File size", if (f.sizeBytes > 0) humanSize(f.sizeBytes) else "—")
+        val sizeValView = TextView(this).apply {
+            text = if (f.sizeBytes > 0) humanSize(f.sizeBytes) else "—"
+            setTextColor(ContextCompat.getColor(this@MediaPreviewActivity, R.color.osmo_ink))
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        box.addView(android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setBackgroundResource(R.drawable.bg_card_neutral)
+            setPadding(px(12), px(10), px(12), px(10))
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = px(8) }
+            addView(TextView(this@MediaPreviewActivity).apply {
+                text = "File size"
+                setTextColor(ContextCompat.getColor(this@MediaPreviewActivity, R.color.osmo_muted))
+                textSize = 13f
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(sizeValView)
+        })
+        if (f.sizeBytes <= 0L) {
+            Thread {
+                val len = runCatching { http.head(f.urlPath()) }.getOrDefault(-1L)
+                if (len > 0L) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            sizeValView.text = humanSize(len)
+                            file = f.copy(sizeBytes = len)
+                        }
+                    }
+                }
+            }.start()
+        }
         if (f.isVideo && f.durationSec > 0) row("Duration", mmss(f.durationSec * 1000L))
         if (f.dateTaken.isNotBlank()) row("Date", f.dateTaken)
         row("Status", if (downloadedCache[f.name] == true) "Saved in DCIM/TesserSync" else "On camera only")

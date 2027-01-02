@@ -6,9 +6,9 @@ import dev.konraditurbe.osmosis.R
 /** Shared display formatting helpers for byte sizes and transfer ETAs. */
 object FormatUtils {
     fun fmtBytes(ctx: Context, b: Long): String = when {
-        b >= 1_000_000_000 -> ctx.getString(R.string.fmt_bytes_gb, b / 1e9)
-        b >= 1_000_000 -> ctx.getString(R.string.fmt_bytes_mb, b / 1e6)
-        b >= 1_000 -> ctx.getString(R.string.fmt_bytes_kb, b / 1e3)
+        b >= 1_073_741_824L -> ctx.getString(R.string.fmt_bytes_gb, b / 1_073_741_824.0)
+        b >= 1_048_576L -> ctx.getString(R.string.fmt_bytes_mb, b / 1_048_576.0)
+        b >= 1_024L -> ctx.getString(R.string.fmt_bytes_kb, b / 1_024.0)
         else -> ctx.getString(R.string.fmt_bytes_b, b)
     }
 
