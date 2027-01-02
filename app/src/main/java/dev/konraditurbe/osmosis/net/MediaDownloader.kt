@@ -40,6 +40,8 @@ class MediaDownloader(
         fun onFileDone(index: Int, done: Boolean)
         /** Called when extra jobs are appended to an already-running queue. */
         fun onQueueExpanded(newTotalFiles: Int, newTotalBytes: Long) {}
+        /** Exact per-file outcome (`SAVED`, `SKIPPED`, `FAILED`, `CANCELLED`, `PAUSED`) and bytes actually saved. */
+        fun onFileOutcome(index: Int, outcome: String, savedBytes: Long) {}
         fun onComplete(saved: Int, skipped: Int, failed: Int)
     }
 
@@ -100,6 +102,7 @@ class MediaDownloader(
                 Result.CANCELLED, Result.PAUSED -> Unit
             }
             p.onFileDone(i, r == Result.SAVED || r == Result.SKIPPED)
+            p.onFileOutcome(i, r.name, if (r == Result.SAVED) sz else 0L)
             if (r == Result.CANCELLED || r == Result.PAUSED || shouldCancel()) break
             overallBase += sz
             i++

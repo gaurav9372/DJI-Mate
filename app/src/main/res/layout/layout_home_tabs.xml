@@ -894,11 +894,22 @@
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
-                    <!-- Battery Stat Card -->
+                    <!-- BATTERY INFORMATION Section -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:layout_marginBottom="8dp"
+                        android:letterSpacing="0.07"
+                        android:text="@string/battery_info_section"
+                        android:textAllCaps="true"
+                        android:textColor="@color/osmo_muted"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
                         android:background="@drawable/bg_card_neutral"
                         android:orientation="vertical"
                         android:padding="15dp">
@@ -924,8 +935,8 @@
                                 android:layout_marginStart="8dp"
                                 android:layout_weight="1"
                                 android:text="@string/battery_label"
-                                android:textColor="@color/osmo_muted"
-                                android:textSize="13sp"
+                                android:textColor="@color/osmo_ink"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -935,27 +946,79 @@
                                 android:fontFeatureSettings="tnum"
                                 android:text="—"
                                 android:textColor="@color/osmo_ink"
-                                android:textSize="20sp"
+                                android:textSize="18sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
-                        <com.google.android.material.progressindicator.LinearProgressIndicator
+                        <dev.konraditurbe.osmosis.ui.AnimatedBatteryBarView
                             android:id="@+id/infoBattBar"
                             android:layout_width="match_parent"
+                            android:layout_height="8dp"
+                            android:layout_marginTop="10dp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:max="100"
-                            app:indicatorColor="@color/osmo_green"
-                            app:trackColor="@color/osmo_track"
-                            app:trackCornerRadius="3dp"
-                            app:trackThickness="6dp" />
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/infoBattStatus"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/charger_not_connected"
+                                android:textColor="@color/osmo_muted"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/infoBattPower"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFeatureSettings="tnum"
+                                android:textColor="@color/osmo_muted"
+                                android:textSize="12sp" />
+                        </LinearLayout>
                     </LinearLayout>
 
-                    <!-- Storage Stat Card -->
+                    <!-- STORAGE INFORMATION Section -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="16dp"
+                        android:layout_marginBottom="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:letterSpacing="0.07"
+                            android:text="@string/storage_info_section"
+                            android:textAllCaps="true"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnInfoStorageViewMore"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingHorizontal="4dp"
+                            android:paddingVertical="2dp"
+                            android:text="@string/view_more"
+                            android:textColor="@color/osmo_accent"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:background="@drawable/bg_card_neutral"
                         android:orientation="vertical"
                         android:padding="15dp">
@@ -979,9 +1042,9 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:layout_weight="1"
-                                android:text="@string/storage"
-                                android:textColor="@color/osmo_muted"
-                                android:textSize="13sp"
+                                android:text="@string/internal_storage_title"
+                                android:textColor="@color/osmo_ink"
+                                android:textSize="13.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -991,7 +1054,7 @@
                                 android:fontFeatureSettings="tnum"
                                 android:text="—"
                                 android:textColor="@color/osmo_ink"
-                                android:textSize="20sp"
+                                android:textSize="18sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
@@ -1003,8 +1066,8 @@
                             android:max="100"
                             app:indicatorColor="@color/osmo_green"
                             app:trackColor="@color/osmo_track"
-                            app:trackCornerRadius="3dp"
-                            app:trackThickness="6dp" />
+                            app:trackCornerRadius="4dp"
+                            app:trackThickness="8dp" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -1013,7 +1076,7 @@
                             android:orientation="horizontal">
 
                             <TextView
-                                android:id="@+id/infoStorageUsed"
+                                android:id="@+id/infoStorageFree"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
@@ -1022,27 +1085,552 @@
                                 android:textSize="12sp" />
 
                             <TextView
-                                android:id="@+id/infoStorageFree"
+                                android:id="@+id/infoStorageUsed"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:fontFeatureSettings="tnum"
                                 android:textColor="@color/osmo_muted"
                                 android:textSize="12sp" />
                         </LinearLayout>
+
+                        <include
+                            android:id="@+id/infoStorageGrid"
+                            layout="@layout/view_storage_kv_grid" />
                     </LinearLayout>
 
-                    <!-- TOOLS Section -->
+                    <!-- SD Card Not Inserted card (shown only for single-storage mode) -->
+                    <LinearLayout
+                        android:id="@+id/infoSdMissingCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_card_neutral"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="15dp"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_lucide_hard_drive"
+                            app:tint="@color/osmo_muted" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="@string/sd_card_title"
+                            android:textColor="@color/osmo_ink"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_pill_muted"
+                            android:paddingHorizontal="9dp"
+                            android:paddingVertical="3dp"
+                            android:text="@string/not_inserted"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- ADDITIONAL INFO Section (single grouped card) -->
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
                         android:layout_marginBottom="8dp"
                         android:letterSpacing="0.07"
-                        android:text="@string/tools_section"
+                        android:text="@string/additional_info_section"
                         android:textAllCaps="true"
                         android:textColor="@color/osmo_muted"
                         android:textSize="11sp"
                         android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_card_neutral"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="12dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/camera_ip_label"
+                                android:textColor="@color/osmo_muted"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="192.168.2.1"
+                                android:textColor="@color/osmo_ink"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/osmo_track" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="12dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/connection_label"
+                                android:textColor="@color/osmo_muted"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/connection_local_ap"
+                                android:textColor="@color/osmo_ink"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/osmo_track" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="12dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/thumb_cache_label"
+                                android:textColor="@color/osmo_muted"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/infoThumbCache"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFeatureSettings="tnum"
+                                android:text="—"
+                                android:textColor="@color/osmo_ink"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </ScrollView>
+        </LinearLayout>
+
+        <!-- ===== TAB 4: STATS ===== -->
+        <LinearLayout
+            android:id="@+id/tabStatsPage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:background="@color/osmo_bar_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/tab_stats"
+                    android:textColor="@color/osmo_ink"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnStatsReset"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_btn_danger_soft"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="5dp"
+                    android:text="@string/reset_label"
+                    android:textColor="@color/osmo_danger"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/osmo_bar_divider" />
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="24dp">
+
+                    <!-- OVERVIEW Header + Range Picker -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:letterSpacing="0.07"
+                            android:text="@string/overview_section"
+                            android:textAllCaps="true"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:id="@+id/statsRangeBtn"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_card_neutral"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="8dp"
+                            android:paddingVertical="5dp">
+
+                            <TextView
+                                android:id="@+id/statsRangeLabel"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="All Time"
+                                android:textColor="@color/osmo_ink"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_marginStart="4dp"
+                                android:importantForAccessibility="no"
+                                android:rotation="90"
+                                android:src="@drawable/ic_lucide_chevron_right"
+                                app:tint="@color/osmo_muted" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Applied Custom Date Range Row -->
+                    <LinearLayout
+                        android:id="@+id/statsCustomRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:background="@drawable/bg_card_neutral"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="8dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/statsCustomText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:textColor="@color/osmo_ink"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnStatsCustomChange"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingHorizontal="4dp"
+                            android:paddingVertical="2dp"
+                            android:text="Change"
+                            android:textColor="@color/osmo_accent"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Overview 2x2 Grid -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="5dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_neutral"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="13dp"
+                            android:paddingVertical="11dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Total Files Transferred"
+                                android:textColor="@color/osmo_muted"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/statsOvFiles"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFeatureSettings="tnum"
+                                android:text="0"
+                                android:textColor="@color/osmo_ink"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_neutral"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="13dp"
+                            android:paddingVertical="11dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Total Size Transferred"
+                                android:textColor="@color/osmo_muted"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/statsOvSize"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFeatureSettings="tnum"
+                                android:text="0 B"
+                                android:textColor="@color/osmo_ink"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="5dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_neutral"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="13dp"
+                            android:paddingVertical="11dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Max Speed"
+                                android:textColor="@color/osmo_muted"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/statsOvMax"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFeatureSettings="tnum"
+                                android:text="—"
+                                android:textColor="@color/osmo_ink"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/statsAvgSpeedCard"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_neutral"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="13dp"
+                            android:paddingVertical="11dp">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Average Speed"
+                                    android:textColor="@color/osmo_muted"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/statsOvAvg"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:fontFeatureSettings="tnum"
+                                    android:text="—"
+                                    android:textColor="@color/osmo_ink"
+                                    android:textSize="18sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_lucide_chevron_right"
+                                app:tint="@color/osmo_muted" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- RECENT TRANSFERS Header + View All -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:layout_marginBottom="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:letterSpacing="0.07"
+                            android:text="@string/recent_transfers_section"
+                            android:textAllCaps="true"
+                            android:textColor="@color/osmo_muted"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnStatsViewAll"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingHorizontal="4dp"
+                            android:paddingVertical="2dp"
+                            android:text="@string/view_all"
+                            android:textColor="@color/osmo_accent"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/statsRecentContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </ScrollView>
+        </LinearLayout>
+
+        <!-- ===== TAB 5: TOOLS ===== -->
+        <LinearLayout
+            android:id="@+id/tabToolsPage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:background="@color/osmo_bar_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/tab_tools"
+                    android:textColor="@color/osmo_ink"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/osmo_bar_divider" />
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="24dp">
 
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/infoGpsCard"
@@ -1203,79 +1791,6 @@
                                 app:tint="@color/osmo_muted" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
-
-                    <!-- ADDITIONAL INFO Section (single grouped card) -->
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:layout_marginBottom="8dp"
-                        android:letterSpacing="0.07"
-                        android:text="@string/additional_info_section"
-                        android:textAllCaps="true"
-                        android:textColor="@color/osmo_muted"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_card_neutral"
-                        android:orientation="vertical">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:paddingHorizontal="14dp"
-                            android:paddingVertical="12dp">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="@string/camera_ip_label"
-                                android:textColor="@color/osmo_muted"
-                                android:textSize="13sp" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="192.168.2.1"
-                                android:textColor="@color/osmo_ink"
-                                android:textSize="13sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:background="@color/osmo_track" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:paddingHorizontal="14dp"
-                            android:paddingVertical="12dp">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="@string/connection_label"
-                                android:textColor="@color/osmo_muted"
-                                android:textSize="13sp" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/connection_local_ap"
-                                android:textColor="@color/osmo_ink"
-                                android:textSize="13sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-                    </LinearLayout>
                 </LinearLayout>
             </ScrollView>
         </LinearLayout>
@@ -1469,7 +1984,7 @@
 
                 <FrameLayout
                     android:id="@+id/tabPillGallery"
-                    android:layout_width="48dp"
+                    android:layout_width="44dp"
                     android:layout_height="26dp"
                     android:background="@drawable/bg_tab_pill_active">
 
@@ -1488,9 +2003,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:singleLine="true"
                     android:text="@string/tab_gallery"
                     android:textColor="@color/osmo_accent"
-                    android:textSize="11sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -1507,7 +2023,7 @@
 
                 <FrameLayout
                     android:id="@+id/tabPillQueue"
-                    android:layout_width="48dp"
+                    android:layout_width="44dp"
                     android:layout_height="26dp">
 
                     <ImageView
@@ -1543,12 +2059,13 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:singleLine="true"
                     android:text="@string/tab_queue"
                     android:textColor="@color/osmo_muted"
-                    android:textSize="11sp" />
+                    android:textSize="10sp" />
             </LinearLayout>
 
-            <!-- Info Tab -->
+            <!-- Device Tab (formerly Info) -->
             <LinearLayout
                 android:id="@+id/tabBtnInfo"
                 android:layout_width="0dp"
@@ -1561,7 +2078,7 @@
 
                 <FrameLayout
                     android:id="@+id/tabPillInfo"
-                    android:layout_width="48dp"
+                    android:layout_width="44dp"
                     android:layout_height="26dp">
 
                     <ImageView
@@ -1579,9 +2096,84 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:singleLine="true"
                     android:text="@string/tab_info"
                     android:textColor="@color/osmo_muted"
-                    android:textSize="11sp" />
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- Stats Tab -->
+            <LinearLayout
+                android:id="@+id/tabBtnStats"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:id="@+id/tabPillStats"
+                    android:layout_width="44dp"
+                    android:layout_height="26dp">
+
+                    <ImageView
+                        android:id="@+id/tabIconStats"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_lucide_bar_chart"
+                        app:tint="@color/osmo_muted" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tabLabelStats"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:singleLine="true"
+                    android:text="@string/tab_stats"
+                    android:textColor="@color/osmo_muted"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- Tools Tab -->
+            <LinearLayout
+                android:id="@+id/tabBtnTools"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:id="@+id/tabPillTools"
+                    android:layout_width="44dp"
+                    android:layout_height="26dp">
+
+                    <ImageView
+                        android:id="@+id/tabIconTools"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_lucide_wrench"
+                        app:tint="@color/osmo_muted" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tabLabelTools"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:singleLine="true"
+                    android:text="@string/tab_tools"
+                    android:textColor="@color/osmo_muted"
+                    android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

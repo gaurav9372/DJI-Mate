@@ -76,7 +76,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
 
     private lateinit var grid: RecyclerView
     private var gridCols = 3   // current grid column count (3 portrait / 6 landscape); updated on rotation
-    private enum class HomeTab { GALLERY, QUEUE, INFO }
+    private enum class HomeTab { GALLERY, QUEUE, INFO, STATS, TOOLS }
     private var activeTab = HomeTab.GALLERY
     private var lastDlSpeedBytesPerSec = 30_000_000L
     private var dlBatchSaved = 0
@@ -92,6 +92,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     private lateinit var tabGalleryPage: View
     private lateinit var tabQueuePage: View
     private lateinit var tabInfoPage: View
+    private lateinit var tabStatsPage: View
+    private lateinit var tabToolsPage: View
     private lateinit var bottomTabBar: View
     private lateinit var selContextWrap: View
     private lateinit var btnGalBack: android.widget.ImageButton
@@ -151,12 +153,36 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     private lateinit var infoBattIcon: android.widget.ImageView
     private lateinit var infoBattLabel: TextView
     private lateinit var infoBattPct: TextView
-    private lateinit var infoBattBar: LinearProgressIndicator
+    private lateinit var infoBattBar: AnimatedBatteryBarView
+    private lateinit var infoBattStatus: TextView
+    private lateinit var infoBattPower: TextView
+    private lateinit var btnInfoStorageViewMore: TextView
     private lateinit var infoStorageLabel: TextView
     private lateinit var infoStoragePct: TextView
     private lateinit var infoStorageBar: LinearProgressIndicator
     private lateinit var infoStorageUsed: TextView
     private lateinit var infoStorageFree: TextView
+    private lateinit var infoStorageGrid: View
+    private lateinit var infoSdMissingCard: View
+    private lateinit var infoThumbCache: TextView
+    private lateinit var statsRangeBtn: View
+    private lateinit var statsRangeLabel: TextView
+    private lateinit var statsCustomRow: View
+    private lateinit var statsCustomText: TextView
+    private lateinit var btnStatsCustomChange: View
+    private lateinit var statsOvFiles: TextView
+    private lateinit var statsOvSize: TextView
+    private lateinit var statsOvMax: TextView
+    private lateinit var statsOvAvg: TextView
+    private lateinit var statsAvgSpeedCard: View
+    private lateinit var btnStatsViewAll: View
+    private lateinit var statsRecentContainer: android.widget.LinearLayout
+    private lateinit var btnStatsReset: View
+    private var statsRange = dev.konraditurbe.osmosis.core.TransferStatsStore.Range.ALL
+    private var statsCustomFromMs = 0L
+    private var statsCustomToMs = 0L
+    private val thumbCacheScanRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val statsListener: () -> Unit = { runOnUiThread { if (!isFinishing && !isDestroyed && activeTab == HomeTab.STATS) renderStatsTab() } }
     private lateinit var infoGpsCard: View
     private lateinit var infoGpsDesc: TextView
     private lateinit var infoGpsBtn: View
@@ -660,7 +686,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                     if (kotlin.math.abs(vx) < 500f) return false
                     val tabs = HomeTab.values()
                     val nextIdx = activeTab.ordinal + if (dx < 0) 1 else -1
-                    if (nextIdx in tabs.indices) {
+                    if (nextIdx in tabs.indices && activeTab.ordinal <= HomeTab.INFO.ordinal && nextIdx <= HomeTab.INFO.ordinal) {
                         showTab(tabs[nextIdx])
                         return true
                     }
@@ -725,6 +751,7 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
     }
 
     override fun onDestroy() {
+        dev.konraditurbe.osmosis.core.TransferStatsStore.removeListener(statsListener)
         super.onDestroy()
         main.removeCallbacks(homeSlideRunnable)
         main.removeCallbacks(wifiLostCheck)
@@ -2552,6 +2579,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         tabGalleryPage = findViewById(R.id.tabGalleryPage)
         tabQueuePage = findViewById(R.id.tabQueuePage)
         tabInfoPage = findViewById(R.id.tabInfoPage)
+        tabStatsPage = findViewById(R.id.tabStatsPage)
+        tabToolsPage = findViewById(R.id.tabToolsPage)
         bottomTabBar = findViewById(R.id.bottomTabBar)
         selContextWrap = findViewById(R.id.selContextWrap)
         galSwipeRefresh = findViewById(R.id.galSwipeRefresh)
@@ -2613,11 +2642,31 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         infoBattLabel = findViewById(R.id.infoBattLabel)
         infoBattPct = findViewById(R.id.infoBattPct)
         infoBattBar = findViewById(R.id.infoBattBar)
+        infoBattStatus = findViewById(R.id.infoBattStatus)
+        infoBattPower = findViewById(R.id.infoBattPower)
+        btnInfoStorageViewMore = findViewById(R.id.btnInfoStorageViewMore)
         infoStorageLabel = findViewById(R.id.infoStorageLabel)
         infoStoragePct = findViewById(R.id.infoStoragePct)
         infoStorageBar = findViewById(R.id.infoStorageBar)
         infoStorageUsed = findViewById(R.id.infoStorageUsed)
         infoStorageFree = findViewById(R.id.infoStorageFree)
+        infoStorageGrid = findViewById(R.id.infoStorageGrid)
+        infoSdMissingCard = findViewById(R.id.infoSdMissingCard)
+        infoThumbCache = findViewById(R.id.infoThumbCache)
+        statsRangeBtn = findViewById(R.id.statsRangeBtn)
+        statsRangeLabel = findViewById(R.id.statsRangeLabel)
+        statsCustomRow = findViewById(R.id.statsCustomRow)
+        statsCustomText = findViewById(R.id.statsCustomText)
+        btnStatsCustomChange = findViewById(R.id.btnStatsCustomChange)
+        statsOvFiles = findViewById(R.id.statsOvFiles)
+        statsOvSize = findViewById(R.id.statsOvSize)
+        statsOvMax = findViewById(R.id.statsOvMax)
+        statsOvAvg = findViewById(R.id.statsOvAvg)
+        statsAvgSpeedCard = findViewById(R.id.statsAvgSpeedCard)
+        btnStatsViewAll = findViewById(R.id.btnStatsViewAll)
+        statsRecentContainer = findViewById(R.id.statsRecentContainer)
+        btnStatsReset = findViewById(R.id.btnStatsReset)
+        dev.konraditurbe.osmosis.core.TransferStatsStore.addListener(statsListener)
         infoGpsCard = findViewById(R.id.infoGpsCard)
         infoGpsDesc = findViewById(R.id.infoGpsDesc)
         infoGpsBtn = findViewById(R.id.infoGpsBtn)
@@ -2785,10 +2834,38 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         }
         btnQueueDownloadAll.setOnClickListener { onDownloadClicked() }
 
-        // Bottom tab bar
+        // Bottom tab bar (5 tabs: Gallery · Queue · Device · Stats · Tools)
         findViewById<View>(R.id.tabBtnGallery).setOnClickListener { showTab(HomeTab.GALLERY) }
         findViewById<View>(R.id.tabBtnQueue).setOnClickListener { showTab(HomeTab.QUEUE) }
         findViewById<View>(R.id.tabBtnInfo).setOnClickListener { showTab(HomeTab.INFO) }
+        findViewById<View>(R.id.tabBtnStats).setOnClickListener { showTab(HomeTab.STATS) }
+        findViewById<View>(R.id.tabBtnTools).setOnClickListener { showTab(HomeTab.TOOLS) }
+
+        // Stats tab controls
+        btnStatsReset.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Reset Stats?")
+                .setMessage("This will clear your transfer overview and recent transfer history for this camera. Saved photos and videos on your phone will not be deleted.")
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.reset_label) { _, _ ->
+                    dev.konraditurbe.osmosis.core.TransferStatsStore.resetForCamera(this, currentModel.name)
+                    renderStatsTab()
+                    val msg = if (dev.konraditurbe.osmosis.core.TransferStatsStore.activeBatch != null)
+                        "History cleared (active download continues)"
+                    else "Stats reset"
+                    toast(msg)
+                }
+                .show()
+        }
+        statsRangeBtn.setOnClickListener { showStatsRangePicker() }
+        btnStatsCustomChange.setOnClickListener { showStatsCustomDateDialog() }
+        statsAvgSpeedCard.setOnClickListener { showSpeedEstimatesDialog() }
+        btnStatsViewAll.setOnClickListener {
+            startActivity(
+                android.content.Intent(this, AllTransfersActivity::class.java)
+                    .putExtra(AllTransfersActivity.EXTRA_CAMERA_MODEL, currentModel.name),
+            )
+        }
 
         // Info tab + merged Tools
         findViewById<View>(R.id.btnInfoDisconnect).setOnClickListener { switchToHome() }
@@ -2886,7 +2963,9 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         val pages = listOf(
             HomeTab.GALLERY to tabGalleryPage,
             HomeTab.QUEUE to tabQueuePage,
-            HomeTab.INFO to tabInfoPage
+            HomeTab.INFO to tabInfoPage,
+            HomeTab.STATS to tabStatsPage,
+            HomeTab.TOOLS to tabToolsPage,
         )
         val dir = when {
             tab.ordinal > prevTab.ordinal -> 1f
@@ -2933,8 +3012,17 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         styleTab(R.id.tabPillGallery, R.id.tabIconGallery, R.id.tabLabelGallery, tab == HomeTab.GALLERY)
         styleTab(R.id.tabPillQueue, R.id.tabIconQueue, R.id.tabLabelQueue, tab == HomeTab.QUEUE)
         styleTab(R.id.tabPillInfo, R.id.tabIconInfo, R.id.tabLabelInfo, tab == HomeTab.INFO)
+        styleTab(R.id.tabPillStats, R.id.tabIconStats, R.id.tabLabelStats, tab == HomeTab.STATS)
+        styleTab(R.id.tabPillTools, R.id.tabIconTools, R.id.tabLabelTools, tab == HomeTab.TOOLS)
 
         if (tab == HomeTab.INFO) renderBatteryAndInfo()
+        if (tab == HomeTab.TOOLS) {
+            infoGpsCard.visibility = if (currentModel.gpsSync) View.VISIBLE else View.GONE
+            infoRtmpCard.visibility = if (currentModel.livestream) View.VISIBLE else View.GONE
+            infoRtmpDesc.text = getString(R.string.tools_rtmp_desc, currentModel.name)
+            renderInfoLogsToggle()
+        }
+        if (tab == HomeTab.STATS) renderStatsTab()
         updateQueueAndSelectionUi()
     }
 
@@ -3336,8 +3424,8 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
         val colorRes = when {
             pct < 0 -> R.color.osmo_muted
             charging -> R.color.osmo_green
-            pct < 15 -> R.color.osmo_danger
-            pct < 40 -> R.color.osmo_accent
+            pct <= 20 -> R.color.osmo_danger
+            pct < 90 -> R.color.osmo_accent
             else -> R.color.osmo_green
         }
         val color = ContextCompat.getColor(this, colorRes)
@@ -3364,19 +3452,75 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             }
         )
 
-        // Info Battery card
+        // Device Battery card (title always "Battery"; animated green gradient when charging)
+        val battColorRes = when {
+            pct < 0 -> R.color.osmo_muted
+            charging -> R.color.osmo_green
+            pct <= 20 -> R.color.osmo_danger
+            pct < 90 -> R.color.osmo_accent
+            else -> R.color.osmo_green
+        }
+        val battColor = ContextCompat.getColor(this, battColorRes)
         infoBattIcon.setImageResource(iconRes)
-        infoBattIcon.imageTintList = android.content.res.ColorStateList.valueOf(color)
-        infoBattLabel.text = getString(R.string.battery_label) + if (charging) getString(R.string.battery_charging_suffix) else ""
+        infoBattIcon.imageTintList = android.content.res.ColorStateList.valueOf(battColor)
+        infoBattLabel.setText(R.string.battery_label)
         infoBattPct.text = text
-        infoBattPct.setTextColor(if (pct < 0) ContextCompat.getColor(this, R.color.osmo_ink) else color)
+        infoBattPct.setTextColor(if (pct < 0) ContextCompat.getColor(this, R.color.osmo_ink) else battColor)
         infoBattBar.progress = pct.coerceIn(0, 100)
-        infoBattBar.setIndicatorColor(color)
+        infoBattBar.charging = charging
+        infoBattBar.barColor = battColor
+        infoBattStatus.setText(if (charging) R.string.charger_connected else R.string.charger_not_connected)
+        infoBattPower.text = if (s.hasPowerInfo) {
+            val maText = when {
+                s.batteryMilliAmps > 0 -> "+${s.batteryMilliAmps} mA"
+                s.batteryMilliAmps < 0 -> "${s.batteryMilliAmps} mA"
+                else -> "0 mA"
+            }
+            "${s.batteryMilliVolts} mV · $maText"
+        } else {
+            ""
+        }
 
-        // Info Storage card (prefer SD if present, else Internal)
-        val hasSd = s.sdTotalMb > 0 || s.sdFreeMb > 0
-        val totalMb = if (hasSd) s.sdTotalMb else s.internalTotalMb
-        val freeMb = if (hasSd) s.sdFreeMb else s.internalFreeMb
+        // Device Storage section (single vs dual storage with per-store breakdown)
+        val sdInserted = s.sdTotalMb > 0
+        val hasInt = s.internalTotalMb > 0
+        val hasDual = sdInserted && hasInt
+        val files = adapter?.allFilesSnapshot().orEmpty()
+        fun storeStats(filter: (CameraFile) -> Boolean): Array<String> {
+            val sub = files.filter(filter)
+            val vids = sub.filter { it.isVideo }
+            val photos = sub.filter { !it.isVideo }
+            val favs = sub.filter { it.starred }
+            val synced = sub.count { adapter?.isDownloaded(it.path) == true }
+            val syncPct = if (sub.isNotEmpty()) (synced * 100) / sub.size else 0
+            val fmt = dev.konraditurbe.osmosis.core.TransferStatsStore::fmtBytes
+            return arrayOf(
+                "${vids.size} · ${fmt(vids.sumOf { it.sizeBytes })}",
+                "${photos.size} · ${fmt(photos.sumOf { it.sizeBytes })}",
+                "${favs.size} · ${fmt(favs.sumOf { it.sizeBytes })}",
+                "$synced / ${sub.size} ($syncPct%)",
+            )
+        }
+        val sdStats = storeStats { if (hasDual) (it.storage == 0 && it.storageKnown) else true }
+        val intStats = storeStats { if (hasDual) (it.storage != 0 && it.storageKnown) else true }
+        val combStats = storeStats { true }
+
+        fun bindGrid(root: View, vals: Array<String>) {
+            root.findViewById<TextView>(R.id.kvVideos).text = vals[0]
+            root.findViewById<TextView>(R.id.kvPhotos).text = vals[1]
+            root.findViewById<TextView>(R.id.kvFavs).text = vals[2]
+            root.findViewById<TextView>(R.id.kvSynced).text = vals[3]
+        }
+
+        val intTotalMb = if (hasInt) s.internalTotalMb else if (sdInserted) 0 else s.storageTotalMb.coerceAtLeast(0)
+        val intFreeMb = if (hasInt) s.internalFreeMb.coerceAtLeast(0) else if (sdInserted) 0 else s.storageFreeMb.coerceAtLeast(0)
+        val intUsedMb = (intTotalMb - intFreeMb).coerceAtLeast(0)
+        val sdTotalMb = if (sdInserted) s.sdTotalMb else 0
+        val sdFreeMb = if (sdInserted) s.sdFreeMb.coerceAtLeast(0) else 0
+        val sdUsedMb = (sdTotalMb - sdFreeMb).coerceAtLeast(0)
+
+        val totalMb = if (hasDual) (intTotalMb + sdTotalMb) else if (sdInserted) sdTotalMb else intTotalMb
+        val freeMb = if (hasDual) (intFreeMb + sdFreeMb) else if (sdInserted) sdFreeMb else intFreeMb
         val usedMb = (totalMb - freeMb).coerceAtLeast(0)
         val storPct = if (totalMb > 0) ((usedMb * 100L) / totalMb).toInt().coerceIn(0, 100) else 0
         val storColor = ContextCompat.getColor(
@@ -3385,21 +3529,280 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
                 storPct >= 90 -> R.color.osmo_danger
                 storPct >= 78 -> R.color.osmo_warn
                 else -> R.color.osmo_green
-            }
+            },
         )
-        infoStorageLabel.setText(if (hasSd) R.string.sd_card else R.string.internal_storage)
+        infoStorageLabel.setText(
+            when {
+                hasDual -> R.string.internal_plus_sd
+                sdInserted -> R.string.sd_card_title
+                else -> R.string.internal_storage_title
+            },
+        )
         infoStoragePct.text = if (totalMb > 0) "$storPct%" else "—"
         infoStoragePct.setTextColor(if (totalMb > 0 && storPct >= 78) storColor else ContextCompat.getColor(this, R.color.osmo_ink))
         infoStorageBar.progress = storPct
         infoStorageBar.setIndicatorColor(storColor)
-        infoStorageUsed.text = if (totalMb > 0) "%.1f GB used".format(usedMb / 1024f) else ""
-        infoStorageFree.text = if (freeMb > 0) "%.1f GB free".format(freeMb / 1024f) else ""
+        infoStorageFree.text = if (totalMb > 0) "%.1f GB Free".format(java.util.Locale.US, freeMb / 1024f) else ""
+        infoStorageUsed.text = if (totalMb > 0) "%.1f GB of %.1f GB used".format(java.util.Locale.US, usedMb / 1024f, totalMb / 1024f) else ""
+
+        bindGrid(infoStorageGrid, if (hasDual) combStats else if (sdInserted) sdStats else intStats)
+        infoSdMissingCard.visibility = if (!hasDual && !sdInserted) View.VISIBLE else View.GONE
+        btnInfoStorageViewMore.visibility = if (hasDual) View.VISIBLE else View.GONE
+        btnInfoStorageViewMore.setOnClickListener {
+            startActivity(
+                android.content.Intent(this, StorageDetailsActivity::class.java)
+                    .putExtra(StorageDetailsActivity.EXTRA_INT_TOTAL_MB, intTotalMb.toLong())
+                    .putExtra(StorageDetailsActivity.EXTRA_INT_USED_MB, intUsedMb.toLong())
+                    .putExtra(StorageDetailsActivity.EXTRA_INT_FREE_MB, intFreeMb.toLong())
+                    .putExtra(StorageDetailsActivity.EXTRA_INT_VIDEOS, intStats[0])
+                    .putExtra(StorageDetailsActivity.EXTRA_INT_PHOTOS, intStats[1])
+                    .putExtra(StorageDetailsActivity.EXTRA_INT_FAVS, intStats[2])
+                    .putExtra(StorageDetailsActivity.EXTRA_INT_SYNCED, intStats[3])
+                    .putExtra(StorageDetailsActivity.EXTRA_SD_TOTAL_MB, sdTotalMb.toLong())
+                    .putExtra(StorageDetailsActivity.EXTRA_SD_USED_MB, sdUsedMb.toLong())
+                    .putExtra(StorageDetailsActivity.EXTRA_SD_FREE_MB, sdFreeMb.toLong())
+                    .putExtra(StorageDetailsActivity.EXTRA_SD_VIDEOS, sdStats[0])
+                    .putExtra(StorageDetailsActivity.EXTRA_SD_PHOTOS, sdStats[1])
+                    .putExtra(StorageDetailsActivity.EXTRA_SD_FAVS, sdStats[2])
+                    .putExtra(StorageDetailsActivity.EXTRA_SD_SYNCED, sdStats[3])
+                    .putExtra(StorageDetailsActivity.EXTRA_COMB_VIDEOS, combStats[0])
+                    .putExtra(StorageDetailsActivity.EXTRA_COMB_PHOTOS, combStats[1])
+                    .putExtra(StorageDetailsActivity.EXTRA_COMB_FAVS, combStats[2])
+                    .putExtra(StorageDetailsActivity.EXTRA_COMB_SYNCED, combStats[3]),
+            )
+        }
+
+        // Compute thumbnail cache size off the main thread (guarded against teardown & overlapping scans)
+        if (thumbCacheScanRunning.compareAndSet(false, true)) {
+            Thread {
+                try {
+                    val dir = cacheDir.resolve("thumb_cache")
+                    val bytes = if (dir.exists()) dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
+                    val label = dev.konraditurbe.osmosis.core.TransferStatsStore.fmtBytes(bytes)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) infoThumbCache.text = label
+                    }
+                } finally {
+                    thumbCacheScanRunning.set(false)
+                }
+            }.start()
+        }
 
         // Model-gated Tools cards
         infoGpsCard.visibility = if (currentModel.gpsSync) View.VISIBLE else View.GONE
         infoRtmpCard.visibility = if (currentModel.livestream) View.VISIBLE else View.GONE
         infoRtmpDesc.text = getString(R.string.tools_rtmp_desc, currentModel.name)
         renderInfoLogsToggle()
+    }
+
+    private fun renderStatsTab() {
+        val store = dev.konraditurbe.osmosis.core.TransferStatsStore
+        val ov = store.computeOverview(this, currentModel.name, statsRange, statsCustomFromMs, statsCustomToMs)
+        statsRangeLabel.text = statsRange.label
+        statsOvFiles.text = "${ov.filesCount}"
+        statsOvSize.text = store.fmtBytes(ov.totalBytes)
+        statsOvMax.text = store.fmtSpeed(ov.maxSpeedBps)
+        statsOvAvg.text = store.fmtSpeed(ov.avgSpeedBps)
+
+        if (statsRange == dev.konraditurbe.osmosis.core.TransferStatsStore.Range.CUSTOM && statsCustomFromMs > 0L) {
+            val df = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.US)
+            statsCustomRow.visibility = View.VISIBLE
+            statsCustomText.text = "${df.format(java.util.Date(statsCustomFromMs))} – ${df.format(java.util.Date(statsCustomToMs))}"
+        } else {
+            statsCustomRow.visibility = View.GONE
+        }
+
+        val batches = store.getBatches(this, currentModel.name)
+        btnStatsViewAll.visibility = if (batches.isNotEmpty()) View.VISIBLE else View.GONE
+        statsRecentContainer.removeAllViews()
+        if (batches.isEmpty()) {
+            statsRecentContainer.addView(
+                TransferUiHelpers.buildEmptyCard(
+                    this,
+                    "No transfers yet",
+                    "Download clips from Gallery to see transfer speed & history.",
+                ),
+            )
+        } else {
+            batches.take(5).forEach { statsRecentContainer.addView(TransferUiHelpers.buildBatchCard(this, it)) }
+        }
+    }
+
+    private fun showStatsRangePicker() {
+        val ranges = dev.konraditurbe.osmosis.core.TransferStatsStore.Range.values()
+        val labels = ranges.map { it.label }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Overview Range")
+            .setItems(labels) { _, which ->
+                val picked = ranges[which]
+                if (picked == dev.konraditurbe.osmosis.core.TransferStatsStore.Range.CUSTOM) {
+                    showStatsCustomDateDialog()
+                } else {
+                    statsRange = picked
+                    renderStatsTab()
+                }
+            }
+            .show()
+    }
+
+    private fun showStatsCustomDateDialog() {
+        val nowCal = java.util.Calendar.getInstance()
+        val startCal = java.util.Calendar.getInstance().apply {
+            if (statsCustomFromMs > 0L) timeInMillis = statsCustomFromMs else add(java.util.Calendar.DAY_OF_YEAR, -7)
+        }
+        android.app.DatePickerDialog(
+            this,
+            { _, y, m, d ->
+                val from = java.util.Calendar.getInstance().apply {
+                    set(y, m, d, 0, 0, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }
+                val endInit = java.util.Calendar.getInstance().apply {
+                    if (statsCustomToMs > 0L) timeInMillis = statsCustomToMs else timeInMillis = nowCal.timeInMillis
+                }
+                android.app.DatePickerDialog(
+                    this,
+                    { _, ey, em, ed ->
+                        val to = java.util.Calendar.getInstance().apply {
+                            set(ey, em, ed, 23, 59, 59)
+                            set(java.util.Calendar.MILLISECOND, 999)
+                        }
+                        statsCustomFromMs = from.timeInMillis
+                        statsCustomToMs = maxOf(from.timeInMillis, to.timeInMillis)
+                        statsRange = dev.konraditurbe.osmosis.core.TransferStatsStore.Range.CUSTOM
+                        renderStatsTab()
+                    },
+                    endInit.get(java.util.Calendar.YEAR),
+                    endInit.get(java.util.Calendar.MONTH),
+                    endInit.get(java.util.Calendar.DAY_OF_MONTH),
+                ).apply {
+                    setTitle("To date")
+                    datePicker.minDate = from.timeInMillis
+                }.show()
+            },
+            startCal.get(java.util.Calendar.YEAR),
+            startCal.get(java.util.Calendar.MONTH),
+            startCal.get(java.util.Calendar.DAY_OF_MONTH),
+        ).apply { setTitle("From date") }.show()
+    }
+
+    private fun showSpeedEstimatesDialog() {
+        val store = dev.konraditurbe.osmosis.core.TransferStatsStore
+        val ov = store.computeOverview(this, currentModel.name, statsRange, statsCustomFromMs, statsCustomToMs)
+        if (ov.avgSpeedBps <= 0L) {
+            AlertDialog.Builder(this)
+                .setTitle("Speed Estimates")
+                .setMessage("Complete a transfer to unlock estimated offload times based on your camera's real-world speed.")
+                .setPositiveButton("Close", null)
+                .show()
+            return
+        }
+        val s = currentStatus
+        val sdIn = s.sdTotalMb > 0
+        val intIn = s.internalTotalMb > 0
+        val fullMb = when {
+            sdIn && intIn -> (s.sdTotalMb + s.internalTotalMb).toLong()
+            sdIn -> s.sdTotalMb.toLong()
+            intIn -> s.internalTotalMb.toLong()
+            else -> s.storageTotalMb.coerceAtLeast(0).toLong()
+        }
+        val freeMb = when {
+            sdIn && intIn -> (s.sdFreeMb.coerceAtLeast(0) + s.internalFreeMb.coerceAtLeast(0)).toLong()
+            sdIn -> s.sdFreeMb.coerceAtLeast(0).toLong()
+            intIn -> s.internalFreeMb.coerceAtLeast(0).toLong()
+            else -> s.storageFreeMb.coerceAtLeast(0).toLong()
+        }
+        val usedMb = (fullMb - freeMb).coerceAtLeast(0L)
+        val gb = 1_073_741_824L
+        val mb = 1_048_576L
+
+        val wrap = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val pad = TransferUiHelpers.dp(this@MainActivity, 14)
+            setPadding(pad, TransferUiHelpers.dp(this@MainActivity, 6), pad, 0)
+        }
+        wrap.addView(TextView(this).apply {
+            text = "${store.fmtSpeed(ov.avgSpeedBps)} avg   ·   Max ${store.fmtSpeed(ov.maxSpeedBps)}"
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.osmo_ink))
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        if (usedMb > 0L) {
+            wrap.addView(android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                setBackgroundResource(R.drawable.bg_reason_amber)
+                setPadding(
+                    TransferUiHelpers.dp(this@MainActivity, 12),
+                    TransferUiHelpers.dp(this@MainActivity, 9),
+                    TransferUiHelpers.dp(this@MainActivity, 12),
+                    TransferUiHelpers.dp(this@MainActivity, 9),
+                )
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = TransferUiHelpers.dp(this@MainActivity, 10) }
+                addView(TextView(this@MainActivity).apply {
+                    text = "Current data (%.1f GB)".format(java.util.Locale.US, usedMb / 1024.0)
+                    setTextColor(0xFFFDE68A.toInt())
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = store.fmtEstimate(usedMb * mb, ov.avgSpeedBps)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.osmo_accent))
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                })
+            })
+        }
+        val rows = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card_neutral)
+        }
+        val presets = mutableListOf(
+            "100 MB" to 100L * mb,
+            "1 GB" to 1L * gb,
+            "5 GB" to 5L * gb,
+            "10 GB" to 10L * gb,
+            "25 GB" to 25L * gb,
+            "50 GB" to 50L * gb,
+            "100 GB" to 100L * gb,
+            "250 GB" to 250L * gb,
+            "500 GB" to 500L * gb,
+            "1 TB" to 1024L * gb,
+            "1.5 TB" to 1536L * gb,
+            "2 TB" to 2048L * gb,
+        )
+        if (fullMb > 0L) {
+            presets.add("Full camera (%.1f GB)".format(java.util.Locale.US, fullMb / 1024.0) to fullMb * mb)
+        }
+        presets.forEachIndexed { idx, (label, bytes) ->
+            if (idx > 0) rows.addView(TransferUiHelpers.buildDivider(this))
+            rows.addView(TransferUiHelpers.buildInfoRow(this, label, store.fmtEstimate(bytes, ov.avgSpeedBps)))
+        }
+        wrap.addView(android.widget.ScrollView(this).apply {
+            addView(rows)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                TransferUiHelpers.dp(this@MainActivity, 320),
+            ).apply { topMargin = TransferUiHelpers.dp(this@MainActivity, 10) }
+        })
+        wrap.addView(TextView(this).apply {
+            text = "Estimated from ${store.fmtSpeed(ov.avgSpeedBps)} avg across ${ov.filesCount} file(s). Actual time varies with Wi-Fi signal and file count."
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.osmo_muted))
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = TransferUiHelpers.dp(this@MainActivity, 8) }
+        })
+
+        AlertDialog.Builder(this)
+            .setTitle("Speed Estimates")
+            .setView(wrap)
+            .setPositiveButton("Close", null)
+            .show()
     }
 
     private fun onMultiFavoriteClicked() {
@@ -4162,6 +4565,13 @@ class MainActivity : AppCompatActivity(), OsmoScanner.Listener {
             jobs = jobs,
             listener = listener,
             log = ::logLine,
+            cameraModel = currentModel.name,
+            sourceLabel = when {
+                currentStatus.sdTotalMb > 0 && currentStatus.internalTotalMb > 0 -> "Internal + SD"
+                currentStatus.sdTotalMb > 0 -> "SD Card"
+                else -> "Internal Storage"
+            },
+            destPath = "DCIM/TesserSync",
             onFinished = {
                 // Runs on main AFTER DownloadService has cleared workerRunning & DownloadBridge.running.
                 val elapsedSec = ((System.currentTimeMillis() - dlSessionStartedMs) / 1000L).coerceAtLeast(1L)
